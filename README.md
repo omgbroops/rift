@@ -18,6 +18,8 @@ Phase III compares target-only sparsity, donor-guided routing and donor-score re
 
 Phase IV benchmarks predictive FFN sparsity in Qwen2.5. It compares fused dense execution, packed static weights, and target- or cross-layer-predicted channel blocks. The same harness tests FFN and conservative attention combinations with separate calibration, validation, and held-out prompts. [Phase IV results and reproduction](docs/phase4-results.md)
 
+Phase V measures which FFN channels remain important across domains and compares a stable packed core with two adaptive residual profiles. The experiment includes matched-width static controls, causal routing, and a confidence policy that can restore full-width computation. [Phase V results and reproduction](docs/phase5-results.md)
+
 ## Run on Sonion
 
 Use a copy of the repository on Sonion with the installed Ollama model and Python 3.11 or newer.
