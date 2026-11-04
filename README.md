@@ -20,6 +20,8 @@ Phase IV benchmarks predictive FFN sparsity in Qwen2.5. It compares fused dense 
 
 Phase V measures which FFN channels remain important across domains and compares a stable packed core with two adaptive residual profiles. The experiment includes matched-width static controls, causal routing, and a confidence policy that can restore full-width computation. [Phase V results and reproduction](docs/phase5-results.md)
 
+Phase VI fuses full-width gate and up projections with SwiGLU, benchmarks CUDA Graph prefill, and measures how FFN omission errors affect downstream likelihood. The evaluation reserves 80 new held-out prompts before freezing the policies. [Phase VI results and reproduction](docs/phase6-results.md)
+
 ## Run on Sonion
 
 Use a copy of the repository on Sonion with the installed Ollama model and Python 3.11 or newer.
