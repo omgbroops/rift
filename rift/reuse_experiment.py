@@ -56,7 +56,8 @@ def _forward(model, tokens, plan):
         return model(input_ids=tokens, use_cache=True, logits_to_keep=1), None
     with fresh_prefill(plan) as state:
         result = model(input_ids=tokens, use_cache=True, logits_to_keep=1)
-    if state.targets_executed != len(plan.targets):
+    expected = 0 if plan.compact is not None and tokens.shape[-1] < plan.compact.min_tokens else len(plan.targets)
+    if state.targets_executed != expected:
         raise RuntimeError("configured reuse targets did not execute")
     return result, state
 

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import argparse
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import datetime, timezone
 from hashlib import sha256
 import json
@@ -94,18 +94,21 @@ def _dispatch_counts(model, tokens, plan):
             if row.key.startswith(prefixes) or row.key in wanted}
 
 
-def _compact_head_error(model, tokens, plan):
+def _compact_head_error(model, tokens, plan, *, tile_mass=None):
     """Compare receiver outputs on the same native hidden states and full prompt."""
     state = Prefill(plan, None, False)
     errors = []
 
     def observe(layer, q, k, v, scale):
-        if layer in plan.sources:
+        if layer in plan.sources and plan.compact.tile_source == "donor":
             source = plan.sources[layer]
             state.snapshots[source.pair.target_layer] = (q, k, scale)
         if layer not in plan.targets:
             return
         pair = plan.targets[layer]
+        if tile_mass is not None:
+            donor = state.snapshots.get(layer)
+            tile_mass[layer] = _retained_mass(plan, pair, q, k, scale, donor)
         output = _compact_target(state, plan, pair, q, k, v, scale)
         selected = pair.target
         kv = plan.kv_lookup.index_select(0, selected)
@@ -122,6 +125,30 @@ def _compact_head_error(model, tokens, plan):
     if state.snapshots or len(errors) != len(plan.targets):
         raise RuntimeError("compact output probe failed to observe all pairs")
     return {layer: values.tolist() for layer, values in errors}
+
+
+def _retained_mass(plan, pair, q, k, scale, donor):
+    from .kernels.triton_routing import route_donor_blocks_triton
+
+    config = plan.compact
+    route_q, route_k, heads = (q, k, pair.target) if donor is None else (*donor[:2], pair.source)
+    routes = route_donor_blocks_triton(
+        route_q, route_k, heads, block_size=config.block_size,
+        max_blocks=config.max_blocks, local_blocks=config.local_blocks,
+    )
+    if donor is not None:
+        order = tuple(dict.fromkeys(pair.pair.source_heads))
+        indices = torch.tensor([order.index(head) for head in pair.pair.source_heads], device=q.device)
+        routes = routes.index_select(0, indices)
+    positions = torch.arange(q.size(1), device=q.device)
+    samples = positions[-min(32, q.size(1)):]
+    target_q = q.index_select(0, pair.target).index_select(1, samples).float()
+    target_k = k.index_select(0, plan.kv_lookup.index_select(0, pair.target)).float()
+    logits = torch.bmm(target_q, target_k.transpose(1, 2)) * scale
+    logits.masked_fill_(positions[None, :] > samples[:, None], -torch.inf)
+    chosen = routes.index_select(1, samples // config.block_size)
+    selected = (chosen.unsqueeze(-1) == positions[None, None, None, :] // config.block_size).any(2)
+    return (logits.softmax(-1) * selected).sum(-1).mean(-1).tolist()
 
 
 def _forced(model, tokens, plan, continuation):
@@ -164,16 +191,40 @@ def _generate(model, tokenizer, tokens, plan, limit):
     )
 
 
+def _fixed_decode(model, tokens, plan, continuation):
+    result, _ = _forward(model, tokens, plan)
+    cache = result.past_key_values
+    steps = continuation.split(1, dim=1)
+    torch.cuda.synchronize()
+    begin = perf_counter()
+    for step in steps:
+        model(input_ids=step, use_cache=True, past_key_values=cache, logits_to_keep=1)
+    torch.cuda.synchronize()
+    if cache.get_seq_length() != tokens.shape[-1] + len(steps):
+        raise RuntimeError("single-token continuation did not advance the native cache")
+    return {"tokens": len(steps), "wall_ms": 1000 * (perf_counter() - begin)}
+
+
 def _benchmark(args, model, tokenizer, device, plans, hook):
     primary = [Phase2Workload(case.case_id, case.kind, case.prompt, case.expected, case.expected, 16)
                for case in build_reuse_workloads(split="evaluation", rows=args.rows, count=4, seed=args.seed)]
     realistic = build_phase2_workloads(sections=args.sections, seed=args.seed)
     primary.extend(case for case in realistic if case.kind == "policy")
     workloads = primary + [case for case in realistic if case.kind != "policy"]
+    if getattr(args, "phase3", False) and not args.original_workloads:
+        from .phase3_workloads import build_phase3_workloads
+
+        added = build_phase3_workloads(sections=args.sections, seed=args.seed)
+        primary.extend(case for case in added if case.kind == "retrieval")
+        workloads = primary + [case for case in realistic if case.kind != "policy"]
+        workloads.extend(case for case in added if case.kind != "retrieval")
     prepared = [(case, _tokenize(tokenizer, case.prompt, device)) for case in workloads]
     if any(ids.shape[-1] > args.max_tokens for _, ids in prepared):
         raise ValueError("at least one evaluation prompt exceeds the configured sequence limit")
     timed_count = len(primary)
+    if getattr(args, "distant_only", False):
+        prepared = [item for item in prepared if item[0].case_id.startswith("distant/")]
+        timed_count = len(prepared)
     if args.longest_cases:
         prepared = sorted(prepared[:timed_count], key=lambda item: -item[1].shape[-1])[:args.longest_cases]
         timed_count = len(prepared)
@@ -210,9 +261,23 @@ def _benchmark(args, model, tokenizer, device, plans, hook):
                     profiles[mode] = {
                         "cuda_event_stage_ms": _stages(model, ids, plan),
                         "aten_dispatch_counts": _dispatch_counts(model, ids, plan),
-                        **({"held_out_full_prompt_head_nmse": _compact_head_error(model, ids, plan)}
-                           if plan is not None and plan.compact is not None else {}),
                     }
+                    if plan is not None and plan.compact is not None:
+                        tile_mass = {} if getattr(args, "phase3", False) else None
+                        profiles[mode]["held_out_full_prompt_head_nmse"] = _compact_head_error(
+                            model, ids, plan, tile_mass=tile_mass,
+                        )
+                        if tile_mass is not None:
+                            profiles[mode]["target_attention_mass_retained_last_32_queries"] = tile_mass
+                    if getattr(args, "phase3", False) and (mode == "dense" or mode.startswith("selective")):
+                        from .phase3_cost import execution_cost
+
+                        profiles[mode]["cuda_event_model_breakdown_ms"] = execution_cost(
+                            model, lambda: _forward(model, ids, plan),
+                        )
+                    if getattr(args, "phase3", False):
+                        fixed = continuation.repeat(1, 8)[:, :8].contiguous()
+                        profiles[mode]["fixed_decode"] = [_fixed_decode(model, ids, plan, fixed) for _ in range(3)]
                 if not args.timing_only:
                     logprob = _forced(model, ids, plan, continuation).log_softmax(dim=-1)
                     if dense is None:
@@ -227,6 +292,8 @@ def _benchmark(args, model, tokenizer, device, plans, hook):
                         "forced_continuation_mean_kl": kl.mean().item(),
                         "forced_continuation_mean_nll": -logprob.gather(2, continuation.unsqueeze(-1)).mean().item(),
                         "forced_continuation_tokens": continuation.shape[-1],
+                        **(_rank_diagnostics(logprob, dense, continuation)
+                           if getattr(args, "phase3", False) else {}),
                         **decode,
                     })
             variants[mode] = record
@@ -238,6 +305,121 @@ def _benchmark(args, model, tokenizer, device, plans, hook):
             f"{mode}={median(row['wall_ms'] for row in runs):.1f}ms" for mode, runs in samples.items() if runs
         ))
     return observations, profiles
+
+
+def _rank_diagnostics(logprob, dense, continuation):
+    reference = continuation.unsqueeze(-1)
+    rank = 1 + (logprob > logprob.gather(-1, reference)).sum(-1)
+    dense_rank = 1 + (dense > dense.gather(-1, reference)).sum(-1)
+    return {
+        "reference_token_ranks": rank[0].tolist(),
+        "dense_reference_token_ranks": dense_rank[0].tolist(),
+        "forced_top1_agreement": (logprob.argmax(-1) == dense.argmax(-1)).float().mean().item(),
+    }
+
+
+def _calibrate_phase3(args, model, tokenizer, device, plans, hook):
+    from .phase3_selection import choose_calibrated
+    from .phase3_workloads import build_phase3_workloads
+
+    cases = build_phase3_workloads(sections=args.sections, seed=30217, calibration=True)
+    candidates = {name: plan for name, plan in plans.items() if name != "target_all_tiles"}
+    donor = candidates["phase2"]
+    for pair in donor.targets.values():
+        name = f"donor_pair_{pair.pair.source_layer}_{pair.pair.target_layer}"
+        candidates[name] = ReusePlan(
+            (pair.pair,), model.config.num_attention_heads, model.config.num_key_value_heads,
+            device, compact=donor.compact,
+        )
+    rng = random.Random(30217)
+    records = {name: [] for name in candidates}
+    for case in cases:
+        ids = _tokenize(tokenizer, case.prompt, device)
+        continuation = tokenizer.encode(case.continuation, add_special_tokens=False, return_tensors="pt").to(device)
+        times = {name: [] for name in candidates}
+        modes = list(candidates)
+        with _dispatch("dense", args):
+            for mode in modes:
+                plan = candidates[mode]
+                model.set_attn_implementation("sdpa" if plan is None else hook)
+                _forward(model, ids, plan)
+            for _ in range(3):
+                rng.shuffle(modes)
+                for mode in modes:
+                    plan = candidates[mode]
+                    model.set_attn_implementation("sdpa" if plan is None else hook)
+                    times[mode].append(_timed_prefill(model, ids, plan))
+            for mode, plan in candidates.items():
+                model.set_attn_implementation("sdpa" if plan is None else hook)
+                logprob = _forced(model, ids, plan, continuation).log_softmax(-1)
+                nll = -logprob.gather(2, continuation.unsqueeze(-1)).mean().item()
+                if mode == "dense":
+                    dense, baseline_nll = logprob, nll
+                kl = F.kl_div(logprob, dense, reduction="none", log_target=True).sum(-1).clamp_min(0)
+                paired = zip(times["dense"], times[mode], strict=True)
+                records[mode].append({
+                    "case": case.case_id, "tokens": ids.shape[-1], "prefill": times[mode],
+                    "paired_speedup": median(a["wall_ms"] / b["wall_ms"] for a, b in paired),
+                    "continuation_kl": kl.mean().item(), "nll_increase": nll - baseline_nll,
+                })
+    winner = choose_calibrated(records)
+    chosen = candidates[winner]
+    _progress(f"Phase III calibration selected {winner}")
+    return {
+        "selected": winner, "candidates": records,
+        "gates": {"maximum_kl": 0.01, "maximum_nll_increase": 0.05, "minimum_speedup": 1.01},
+        "selected_pairs": [] if chosen is None else [asdict(pair.pair) for pair in chosen.targets.values()],
+    }, chosen
+
+
+def _paired_estimate(timings, field):
+    """Bootstrap prompts and matched trial rounds, with a fixed seed."""
+    rng = random.Random(20261104)
+    ratios = [
+        [left[field] / right[field] for left, right in zip(base, trial, strict=True)]
+        for base, trial in timings
+    ]
+    resampled = sorted(
+        median(median(rng.choices(rows, k=len(rows))) for rows in rng.choices(ratios, k=len(ratios)))
+        for _ in range(2000)
+    )
+    return {
+        "median": median(median(rows) for rows in ratios),
+        "bootstrap_95pct": [resampled[50], resampled[1949]],
+    }
+
+
+def _phase3_plans(args, layout, expanded):
+    pairs = expanded if args.expanded_coverage else PHASE_ONE
+    matched = CompactReuse(
+        args.block_size, args.budget, args.local_blocks,
+        routing="triton", packed_plan=True, query_tile=args.query_tile,
+    )
+    variants = {
+        "target_sparse": replace(matched, scores="target", tile_source="target"),
+        "donor_guided_target": replace(matched, scores="target"),
+        "donor_replay": matched,
+        "target_all_tiles": replace(matched, scores="target", tile_source="target", max_blocks=None),
+        "phase2": replace(matched, share_identical=True),
+    }
+    plans = {"dense": None, **{name: ReusePlan(pairs, *layout, compact=config)
+                              for name, config in variants.items()}}
+    if args.broad_sparse:
+        heads = tuple(range(layout[0]))
+        for first in (24, 1):
+            # The target-only plan uses the receiver; the earlier layer field is unused.
+            broad_pairs = tuple(HeadPair(layer - 1, layer, heads, heads) for layer in range(first, 36))
+            for budget in (args.budget, 2 * args.budget):
+                config = replace(variants["target_sparse"], max_blocks=budget, min_tokens=2048)
+                plans[f"target_sparse_from_{first}_budget_{budget}"] = ReusePlan(
+                    broad_pairs, *layout, compact=config,
+                )
+    if not args.controls_only:
+        for name in ("selective_q", "selective_grouped"):
+            plan = ReusePlan(pairs, *layout, compact=variants["phase2"])
+            plan.grouped_complement = name == "selective_grouped"
+            plans[name] = plan
+    return plans
 
 
 def _summary(rows, plans):
@@ -256,6 +438,17 @@ def _summary(rows, plans):
             "labeled_correct": sum(quality),
             "labeled_total": len(quality),
         }
+        if "target_sparse" in plans:
+            result[name].update({
+                "paired_prefill_round_ratio": _paired_estimate(timings, "wall_ms"),
+                "paired_ttft_round_ratio": _paired_estimate(timings, "first_token_wall_ms"),
+                "lost_dense_correct": sum(base.get("quality", {}).get("exact_match") is True
+                                          and trial.get("quality", {}).get("exact_match") is False
+                                          for base, trial in pairs),
+                "recovered_dense_errors": sum(base.get("quality", {}).get("exact_match") is False
+                                              and trial.get("quality", {}).get("exact_match") is True
+                                              for base, trial in pairs),
+            })
     return result
 
 
@@ -326,10 +519,17 @@ def run(args):
             "compact_tuned": ReusePlan(PHASE_ONE, *layout, compact=fast),
             "expanded_tuned": ReusePlan(expanded, *layout, compact=fast),
         })
-    if not plans["compact"].compact_available:
+    if getattr(args, "phase3", False):
+        plans = _phase3_plans(args, layout, expanded)
+    if not next(plan for plan in plans.values() if plan is not None and plan.compact is not None).compact_available:
         raise RuntimeError("the compact CUDA kernel is unavailable on this host")
     _progress(f"Selected {len(expanded)} expanded pairs and {sum(len(pair.target_heads) for pair in expanded)} heads")
-    with torch.inference_mode():
+    from .selective_q import selective_projection
+
+    selective = [plan for name, plan in plans.items() if name.startswith("selective")]
+    with torch.inference_mode(), selective_projection(model, selective) as packing:
+        if getattr(args, "calibrate", False):
+            calibration["phase3"], plans["calibrated"] = _calibrate_phase3(args, model, tokenizer, device, plans, hook)
         observations, profiles = _benchmark(args, model, tokenizer, device, plans, hook)
     return {
         "created_utc": datetime.now(timezone.utc).isoformat(), "gpu": torch.cuda.get_device_name(),
@@ -339,10 +539,11 @@ def run(args):
         "configuration": {key: value for key, value in vars(args).items() if not isinstance(value, Path)},
         "summary": _summary(observations, plans), "observations": observations,
         "profile_longest_prompt": profiles,
+        **({"selective_projection_preparation": packing} if getattr(args, "phase3", False) else {}),
     }
 
 
-def main():
+def main(*, phase3=False):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", default=MODEL)
     parser.add_argument("--local-files-only", action="store_true")
@@ -369,16 +570,25 @@ def main():
     parser.add_argument("--query-tile", type=int, choices=[32, 64])
     parser.add_argument("--fast-variants", action="store_true")
     parser.add_argument("--repetitions", type=int, default=3)
-    parser.add_argument("--continuation-tokens", type=int, default=48)
-    parser.add_argument("--generation-limit", type=int, default=128)
+    parser.add_argument("--continuation-tokens", type=int, default=64 if phase3 else 48)
+    parser.add_argument("--generation-limit", type=int, default=256 if phase3 else 128)
     parser.add_argument("--timing-only", action="store_true")
     parser.add_argument("--correction-study-only", action="store_true")
     parser.add_argument("--no-profile", action="store_true")
-    parser.set_defaults(sdpa_mode="cudnn")
+    if phase3:
+        parser.add_argument("--expanded-coverage", action="store_true")
+        parser.add_argument("--controls-only", action="store_true")
+        parser.add_argument("--original-workloads", action="store_true")
+        parser.add_argument("--calibrate", action="store_true")
+        parser.add_argument("--broad-sparse", action="store_true")
+        parser.add_argument("--distant-only", action="store_true")
+    parser.set_defaults(sdpa_mode="cudnn", phase3=phase3)
     args = parser.parse_args()
     if (min(args.repetitions, args.continuation_tokens, args.generation_limit, args.calibration_cases) < 1
             or args.longest_cases < 0):
         parser.error("repetitions, calibration cases and continuation/generation limits must be positive")
+    if phase3 and args.distant_only and args.original_workloads:
+        parser.error("--distant-only requires Phase III workloads")
     result = run(args)
     temporary = args.output.with_suffix(".tmp")
     temporary.write_text(json.dumps(result, indent=2, allow_nan=False) + "\n", encoding="utf-8")
