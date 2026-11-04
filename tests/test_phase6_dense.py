@@ -1,11 +1,16 @@
 import unittest
 from importlib.util import find_spec
 
-import torch
-from torch.nn import functional as F
+try:
+    import torch
+    from torch.nn import functional as F
+except ModuleNotFoundError as exc:
+    if exc.name != "torch":
+        raise
+    raise unittest.SkipTest("requires torch") from exc
 
 
-@unittest.skipUnless(find_spec("transformers"), "requires Transformers")
+@unittest.skipUnless(find_spec("transformers") and find_spec("triton"), "requires Transformers and Triton")
 class SparseGateTests(unittest.TestCase):
     def test_worst_case_likelihood_and_minimum_paired_speed_are_required(self):
         from rift.phase6_eval import gate
@@ -26,7 +31,8 @@ class SparseGateTests(unittest.TestCase):
         self.assertFalse(decisions["slow"]["speed_pass"])
 
 
-@unittest.skipUnless(torch.cuda.is_available() and find_spec("triton"), "requires CUDA and Triton")
+@unittest.skipUnless(torch.cuda.is_available() and find_spec("triton") and find_spec("transformers"),
+                     "requires CUDA, Triton and Transformers")
 class DenseCudaTests(unittest.TestCase):
     @torch.inference_mode()
     def test_full_width_epilogue_rounding_and_ragged_rows(self):
