@@ -1,0 +1,86 @@
+{
+  "version": 1,
+  "model": "Qwen/Qwen2.5-3B-Instruct",
+  "revision": "aa8e72537993ba99e69dfaafa59ed015b17504d1",
+  "calibration_id": "phase2-prefix-4-192",
+  "pairs": [
+    {
+      "source_layer": 12,
+      "target_layer": 14,
+      "source_heads": [
+        13,
+        13
+      ],
+      "target_heads": [
+        7,
+        9
+      ]
+    },
+    {
+      "source_layer": 16,
+      "target_layer": 18,
+      "source_heads": [
+        9,
+        9
+      ],
+      "target_heads": [
+        2,
+        15
+      ]
+    },
+    {
+      "source_layer": 19,
+      "target_layer": 20,
+      "source_heads": [
+        2
+      ],
+      "target_heads": [
+        8
+      ]
+    },
+    {
+      "source_layer": 23,
+      "target_layer": 24,
+      "source_heads": [
+        10,
+        15
+      ],
+      "target_heads": [
+        1,
+        15
+      ]
+    },
+    {
+      "source_layer": 25,
+      "target_layer": 28,
+      "source_heads": [
+        15,
+        15
+      ],
+      "target_heads": [
+        4,
+        15
+      ]
+    },
+    {
+      "source_layer": 34,
+      "target_layer": 35,
+      "source_heads": [
+        0,
+        5,
+        5,
+        0,
+        5,
+        0
+      ],
+      "target_heads": [
+        8,
+        10,
+        11,
+        13,
+        14,
+        15
+      ]
+    }
+  ]
+}
