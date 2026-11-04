@@ -3,6 +3,7 @@
 import argparse
 from contextlib import nullcontext
 import json
+import os
 from pathlib import Path
 import random
 from statistics import median
@@ -161,11 +162,11 @@ def graph_audit(model, size, repeats, seed, fused=None):
             check["decode_nmse"] = nmse(*decoded)
             check["decode_cache_tokens"] = value.past_key_values.get_seq_length()
             checks.append(check)
-    def request(use_graph):
+    def request(use_graph, decode=False):
         with (graph.request(ids) if use_graph else nullcontext(forward(ids))) as value:
-            first = value.logits[:, -1].argmax(-1)
-            # Match public TTFT semantics and include synchronization in the request.
-            first.item()
+            value.logits[:, -1].argmax(-1).item()
+            if not decode:
+                return
             cache = value.past_key_values
             for token in ids[:, :8].split(1, dim=1):
                 model(input_ids=token, past_key_values=cache, use_cache=True, logits_to_keep=1)
@@ -177,7 +178,8 @@ def graph_audit(model, size, repeats, seed, fused=None):
             "cache_buffer_bytes": sum(layer.keys.nbytes + layer.values.nbytes for layer in graph.cache.layers),
             "checks": checks,
             "trials": samples({"eager": lambda: forward(ids), "graph": lambda: replay(ids)}, repeats, seed),
-            "fixed_request_trials": samples({"eager": lambda: request(False), "graph": lambda: request(True)},
+            "ttft_trials": samples({"eager": lambda: request(False), "graph": lambda: request(True)}, repeats, seed),
+            "fixed_request_trials": samples({"eager": lambda: request(False, True), "graph": lambda: request(True, True)},
                                             repeats, seed)}
 
 
@@ -188,6 +190,7 @@ def run(args):
     info["bf16_reduced_precision_reduction"] = torch.backends.cuda.matmul.allow_bf16_reduced_precision_reduction
     report = {"provenance": info}
     if args.dense is None:
+        report["inductor_cache_override"] = "TORCHINDUCTOR_CACHE_DIR" in os.environ
         report["isolated"] = audit_mlp(model.model.layers[7].mlp, args.lengths, args.repeats, args.seed)
         report["norm"] = audit_norm(model.model.layers[7].input_layernorm, args.lengths, args.repeats, args.seed)
         policy = None
