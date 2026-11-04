@@ -14,6 +14,8 @@ Use a CUDA build of PyTorch 2.10 and Transformers 5.22.1. The command defaults t
 
 Phase II adds a Triton replay backend that removes the quadratic donor map and retains fused dense attention for the remaining heads. Use `python -m rift.phase2_experiment --output phase2.json` to benchmark it on the same checkpoint. [Dataflow and reproduction](docs/phase2-replay.md) · [Phase II results](docs/phase2-results.md)
 
+Phase III compares target-only sparsity, donor-guided routing and donor-score replay with matched Triton kernels. It also tests selective Q projection and grouped complement attention while preserving native decoding. Use `python -m rift.phase3_experiment --output phase3.json` for the comparison. [Phase III results and reproduction](docs/phase3-results.md)
+
 ## Run on Sonion
 
 Use a copy of the repository on Sonion with the installed Ollama model and Python 3.11 or newer.
