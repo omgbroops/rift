@@ -62,7 +62,7 @@ def _forward(model, tokens, plan):
     return result, state
 
 
-def _timed_prefill(model, tokens, plan, *, measure_first_token: bool = False) -> dict:
+def _timed_prefill(model, tokens, plan, *, measure_first_token: bool = False, fixed_continuation=()) -> dict:
     torch.cuda.synchronize()
     torch.cuda.reset_peak_memory_stats()
     allocated = torch.cuda.memory_allocated()
@@ -79,6 +79,16 @@ def _timed_prefill(model, tokens, plan, *, measure_first_token: bool = False) ->
     cache_tokens = int(result.past_key_values.get_seq_length())
     if cache_tokens != tokens.shape[-1]:
         raise RuntimeError("prefill did not populate a full-length decode cache")
+    request = {}
+    if fixed_continuation:
+        cache = result.past_key_values
+        for token in fixed_continuation:
+            model(input_ids=token, use_cache=True, past_key_values=cache, logits_to_keep=1)
+        torch.cuda.synchronize()
+        if cache.get_seq_length() != cache_tokens + len(fixed_continuation):
+            raise RuntimeError("fixed continuation did not advance the native cache")
+        request = {"fixed_decode_tokens": len(fixed_continuation),
+                   "prefill_plus_decode_wall_ms": 1000 * (perf_counter() - begin)}
     return {
         "wall_ms": wall_ms,
         "cuda_ms": start.elapsed_time(end),
@@ -87,6 +97,7 @@ def _timed_prefill(model, tokens, plan, *, measure_first_token: bool = False) ->
         "cache_tokens": cache_tokens,
         "reused_heads": 0 if state is None else state.reused_heads,
         "full_width_causal_qk_macs_omitted": 0 if state is None else state.dense_qk_macs_omitted,
+        **request,
         **({
             "first_token": first_token,
             "first_token_wall_ms": ttft_ms,

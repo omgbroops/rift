@@ -250,22 +250,31 @@ def _benchmark(args, model, tokenizer, device, plans, hook):
         timed = index < timed_count
         modes = list(plans)
         samples = {mode: [] for mode in modes}
+        continuation = tokenizer.encode(case.continuation, add_special_tokens=False, return_tensors="pt")
+        continuation = continuation[:, :args.continuation_tokens].to(device)
+        fixed_steps = ()
+        if getattr(args, "qasper_archive", None):
+            fixed_steps = continuation.repeat(1, 8)[:, :8].contiguous().split(1, dim=1)
         if timed:
             for mode in modes:
                 model.set_attn_implementation("sdpa" if plans[mode] is None else hook)
                 with _dispatch(mode, args):
-                    _forward(model, ids, plans[mode])
+                    if fixed_steps:
+                        _timed_prefill(model, ids, plans[mode], measure_first_token=True,
+                                       fixed_continuation=fixed_steps)
+                    else:
+                        _forward(model, ids, plans[mode])
                     torch.cuda.synchronize()
             for _ in range(args.repetitions):
                 rng.shuffle(modes)
                 for mode in modes:
                     model.set_attn_implementation("sdpa" if plans[mode] is None else hook)
                     with _dispatch(mode, args):
-                        samples[mode].append(_timed_prefill(model, ids, plans[mode], measure_first_token=True))
+                        samples[mode].append(_timed_prefill(
+                            model, ids, plans[mode], measure_first_token=True, fixed_continuation=fixed_steps,
+                        ))
         if args.timing_only and not timed:
             continue
-        continuation = tokenizer.encode(case.continuation, add_special_tokens=False, return_tensors="pt")
-        continuation = continuation[:, :args.continuation_tokens].to(device)
         variants = {}
         dense = None
         for mode, plan in plans.items():
@@ -468,6 +477,10 @@ def _summary(rows, plans):
                   if "answer_f1" in trial.get("quality", {})]
             if f1:
                 result[name]["mean_answer_f1"] = sum(f1) / len(f1)
+            if "prefill_plus_decode_wall_ms" in timings[0][0][0]:
+                result[name]["paired_fixed_request_ratio"] = _paired_estimate(
+                    timings, "prefill_plus_decode_wall_ms",
+                )
     return result
 
 
