@@ -1,0 +1,8 @@
+[model]
+runtime = "ollama"
+model = "qwen3.5:4b"
+context = 4096
+
+[policy]
+attention = "dense"
+reuse = "runtime"
