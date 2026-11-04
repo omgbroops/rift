@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 from dataclasses import asdict, replace
 from datetime import datetime, timezone
-from hashlib import sha256
+from hashlib import file_digest, sha256
 import json
 from pathlib import Path
 import random
@@ -192,6 +192,8 @@ def _generate(model, tokenizer, tokens, plan, limit):
 
 
 def _fixed_decode(model, tokens, plan, continuation):
+    torch.cuda.synchronize()
+    request_begin = perf_counter()
     result, _ = _forward(model, tokens, plan)
     cache = result.past_key_values
     steps = continuation.split(1, dim=1)
@@ -200,9 +202,14 @@ def _fixed_decode(model, tokens, plan, continuation):
     for step in steps:
         model(input_ids=step, use_cache=True, past_key_values=cache, logits_to_keep=1)
     torch.cuda.synchronize()
+    end = perf_counter()
     if cache.get_seq_length() != tokens.shape[-1] + len(steps):
         raise RuntimeError("single-token continuation did not advance the native cache")
-    return {"tokens": len(steps), "wall_ms": 1000 * (perf_counter() - begin)}
+    return {
+        "tokens": len(steps),
+        "wall_ms": 1000 * (end - begin),
+        "prefill_plus_decode_wall_ms": 1000 * (end - request_begin),
+    }
 
 
 def _benchmark(args, model, tokenizer, device, plans, hook):
@@ -218,6 +225,14 @@ def _benchmark(args, model, tokenizer, device, plans, hook):
         primary.extend(case for case in added if case.kind == "retrieval")
         workloads = primary + [case for case in realistic if case.kind != "policy"]
         workloads.extend(case for case in added if case.kind != "retrieval")
+    if getattr(args, "qasper_archive", None):
+        from .phase3_qasper import build_qasper_workloads
+
+        primary = build_qasper_workloads(
+            args.qasper_archive, lambda prompt: _tokenize(tokenizer, prompt, "cpu").shape[-1],
+            args.max_tokens, args.seed,
+        )
+        workloads = primary
     prepared = [(case, _tokenize(tokenizer, case.prompt, device)) for case in workloads]
     if any(ids.shape[-1] > args.max_tokens for _, ids in prepared):
         raise ValueError("at least one evaluation prompt exceeds the configured sequence limit")
@@ -449,6 +464,10 @@ def _summary(rows, plans):
                                               and trial.get("quality", {}).get("exact_match") is True
                                               for base, trial in pairs),
             })
+            f1 = [trial["quality"]["answer_f1"] for _, trial in pairs
+                  if "answer_f1" in trial.get("quality", {})]
+            if f1:
+                result[name]["mean_answer_f1"] = sum(f1) / len(f1)
     return result
 
 
@@ -531,6 +550,13 @@ def run(args):
         if getattr(args, "calibrate", False):
             calibration["phase3"], plans["calibrated"] = _calibrate_phase3(args, model, tokenizer, device, plans, hook)
         observations, profiles = _benchmark(args, model, tokenizer, device, plans, hook)
+    dataset = {}
+    if getattr(args, "qasper_archive", None):
+        from .phase3_qasper import ARCHIVE_REVISION, MEMBER
+
+        with args.qasper_archive.open("rb") as archive:
+            dataset = {"source": "zai-org/LongBench", "archive_revision": ARCHIVE_REVISION,
+                       "sha256": file_digest(archive, "sha256").hexdigest(), "member": MEMBER}
     return {
         "created_utc": datetime.now(timezone.utc).isoformat(), "gpu": torch.cuda.get_device_name(),
         "torch": torch.__version__, "transformers": transformers.__version__, "triton": triton.__version__,
@@ -540,6 +566,7 @@ def run(args):
         "summary": _summary(observations, plans), "observations": observations,
         "profile_longest_prompt": profiles,
         **({"selective_projection_preparation": packing} if getattr(args, "phase3", False) else {}),
+        **({"dataset": dataset} if dataset else {}),
     }
 
 
@@ -582,6 +609,7 @@ def main(*, phase3=False):
         parser.add_argument("--calibrate", action="store_true")
         parser.add_argument("--broad-sparse", action="store_true")
         parser.add_argument("--distant-only", action="store_true")
+        parser.add_argument("--qasper-archive", type=Path)
     parser.set_defaults(sdpa_mode="cudnn", phase3=phase3)
     args = parser.parse_args()
     if (min(args.repetitions, args.continuation_tokens, args.generation_limit, args.calibration_cases) < 1
@@ -589,6 +617,8 @@ def main(*, phase3=False):
         parser.error("repetitions, calibration cases and continuation/generation limits must be positive")
     if phase3 and args.distant_only and args.original_workloads:
         parser.error("--distant-only requires Phase III workloads")
+    if phase3 and args.distant_only and args.qasper_archive:
+        parser.error("--distant-only and --qasper-archive select different evaluation sets")
     result = run(args)
     temporary = args.output.with_suffix(".tmp")
     temporary.write_text(json.dumps(result, indent=2, allow_nan=False) + "\n", encoding="utf-8")

@@ -1,0 +1,58 @@
+"""A deterministic length-bounded Qasper slice from the LongBench archive."""
+
+from collections import Counter
+from dataclasses import dataclass
+from hashlib import sha256
+import json
+import re
+import string
+from zipfile import ZipFile
+
+from .phase2_workloads import Phase2Workload
+
+
+ARCHIVE_REVISION = "f72191f71cd6fcd0da8a54f0915078efda579449"
+MEMBER = "data/qasper.jsonl"
+
+
+def _normalize(answer):
+    plain = answer.lower().translate(str.maketrans("", "", string.punctuation))
+    return re.sub(r"\b(a|an|the)\b", " ", plain).split()
+
+
+@dataclass(frozen=True)
+class QasperWorkload(Phase2Workload):
+    references: tuple[str, ...] = ()
+
+    def score(self, output):
+        prediction = _normalize(output)
+        references = [_normalize(answer) for answer in self.references]
+        overlaps = [sum((Counter(prediction) & Counter(answer)).values()) for answer in references]
+        f1 = max(2 * shared / max(1, len(prediction) + len(answer))
+                 for shared, answer in zip(overlaps, references, strict=True))
+        return {"exact_match": prediction in references, "answer_f1": f1}
+
+
+def build_qasper_workloads(path, token_count, maximum_tokens, seed, count=6):
+    with ZipFile(path) as archive, archive.open(MEMBER) as stream:
+        rows = [json.loads(line) for line in stream]
+    rows.sort(key=lambda row: sha256(f"{seed}:{row['_id']}".encode()).digest())
+    workloads = []
+    for row in rows:
+        prompt = (
+            "Read the research article below. Answer from the article in one short phrase or sentence. "
+            "For yes/no questions reply yes or no. If the article does not provide the answer, "
+            "reply unanswerable.\n\n"
+            f"{row['context']}\n\nQuestion: {row['input']}"
+        )
+        if not 3200 <= token_count(prompt) <= maximum_tokens:
+            continue
+        references = tuple(answer for answer in row["answers"] if answer.strip())
+        if references:
+            workloads.append(QasperWorkload(
+                f"qasper/{row['_id']}", "retrieval", prompt, references[0], references[0], 48,
+                references=references,
+            ))
+        if len(workloads) == count:
+            return workloads
+    raise ValueError(f"Qasper archive did not supply {count} eligible cases")
