@@ -16,6 +16,8 @@ Phase II adds a Triton replay backend that removes the quadratic donor map and r
 
 Phase III compares target-only sparsity, donor-guided routing and donor-score replay with matched Triton kernels. It also tests selective Q projection and grouped complement attention while preserving native decoding. Use `python -m rift.phase3_experiment --output phase3.json` for the comparison. [Phase III results and reproduction](docs/phase3-results.md)
 
+Phase IV benchmarks predictive FFN sparsity in Qwen2.5. It compares fused dense execution, packed static weights, and target- or cross-layer-predicted channel blocks. The same harness tests FFN and conservative attention combinations with separate calibration, validation, and held-out prompts. [Phase IV results and reproduction](docs/phase4-results.md)
+
 ## Run on Sonion
 
 Use a copy of the repository on Sonion with the installed Ollama model and Python 3.11 or newer.
