@@ -5,6 +5,27 @@ import torch
 from torch.nn import functional as F
 
 
+@unittest.skipUnless(find_spec("transformers"), "requires Transformers")
+class SparseGateTests(unittest.TestCase):
+    def test_worst_case_likelihood_and_minimum_paired_speed_are_required(self):
+        from rift.phase6_eval import gate
+
+        def case(name, nll, slow):
+            quality = {arm: {"forced_kl": 0., "nll_delta": delta, "last_hidden_nmse": 0.,
+                             "answer": "same", "score": {"exact_match": True}}
+                       for arm, delta in (("dense", 0.), ("risky", nll), ("slow", 0.), ("passing", 0.))}
+            return {"id": name, "quality": quality,
+                    "trials": {arm: [{"wall_ms": latency}] for arm, latency in (
+                        ("dense", 100.), ("risky", 80.), ("slow", slow), ("passing", 97.),
+                    )}}
+
+        rows = [case("first", -.1, 90.), case("second", .051, 99.5)]
+        selected, decisions = gate(rows)
+        self.assertEqual(selected, "passing")
+        self.assertFalse(decisions["risky"]["quality_pass"])
+        self.assertFalse(decisions["slow"]["speed_pass"])
+
+
 @unittest.skipUnless(torch.cuda.is_available() and find_spec("triton"), "requires CUDA and Triton")
 class DenseCudaTests(unittest.TestCase):
     @torch.inference_mode()
