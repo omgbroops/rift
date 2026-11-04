@@ -33,13 +33,15 @@ class QasperWorkload(Phase2Workload):
         return {"exact_match": prediction in references, "answer_f1": f1}
 
 
-def build_qasper_workloads(path, token_count, maximum_tokens, seed, count=6, *, dataset="qasper"):
+def build_qasper_workloads(path, token_count, maximum_tokens, seed, count=6, *, dataset="qasper",
+                           unique_documents=False):
     if dataset not in {"qasper", "multifieldqa_en"}:
         raise ValueError("unsupported LongBench QA dataset")
     with ZipFile(path) as archive, archive.open(f"data/{dataset}.jsonl") as stream:
         rows = [json.loads(line) for line in stream]
     rows.sort(key=lambda row: sha256(f"{seed}:{row['_id']}".encode()).digest())
     workloads = []
+    seen = set()
     for row in rows:
         source = "research article" if dataset == "qasper" else "document"
         reference = "article" if dataset == "qasper" else "document"
@@ -53,6 +55,11 @@ def build_qasper_workloads(path, token_count, maximum_tokens, seed, count=6, *, 
             continue
         references = tuple(answer for answer in row["answers"] if answer.strip())
         if references:
+            if unique_documents:
+                document = sha256(row["context"].encode()).digest()
+                if document in seen:
+                    continue
+                seen.add(document)
             workloads.append(QasperWorkload(
                 f"{dataset}/{row['_id']}", "retrieval", prompt, references[0], references[0], 48,
                 references=references,
