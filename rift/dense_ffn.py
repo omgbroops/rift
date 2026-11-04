@@ -2,6 +2,7 @@
 
 from contextlib import contextmanager
 from copy import copy
+from threading import Lock
 from time import perf_counter
 
 import torch
@@ -59,7 +60,7 @@ class FreshPrefillGraph:
         self.forward = forward
         self.ids = tokens.clone()
         self.stream = torch.cuda.current_stream(tokens.device)
-        self.active = False
+        self.lease = Lock()
         begin = perf_counter()
         warm = torch.cuda.Stream(device=tokens.device)
         warm.wait_stream(self.stream)
@@ -78,18 +79,17 @@ class FreshPrefillGraph:
 
     @contextmanager
     def request(self, tokens):
-        if self.active:
+        if not self.lease.acquire(blocking=False):
             raise RuntimeError("prefill graph is already leased")
-        if (tokens.shape != self.ids.shape or tokens.device != self.ids.device
-                or tokens.dtype != self.ids.dtype or self.model.training or torch.is_grad_enabled()
-                or torch.cuda.current_stream(tokens.device) != self.stream):
-            yield self.forward(tokens)
-            return
-        self.active = True
         try:
+            if (tokens.shape != self.ids.shape or tokens.device != self.ids.device
+                    or tokens.dtype != self.ids.dtype or self.model.training or torch.is_grad_enabled()
+                    or torch.cuda.current_stream(tokens.device) != self.stream):
+                yield self.forward(tokens)
+                return
             self.ids.copy_(tokens)
             self.graph.replay()
             cache = fork_full_attention_cache(self.cache)
             yield CausalLMOutputWithPast(logits=self.logits, past_key_values=cache)
         finally:
-            self.active = False
+            self.lease.release()
