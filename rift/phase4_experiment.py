@@ -177,6 +177,7 @@ def _benchmark(args, model, tokenizer, requests, variants, hook, *, repeats, tim
                             **measured, "ffn_token_channels_skipped": state.skipped,
                             "ffn_macs_omitted": state.omitted_macs, "ffn_layers_executed": state.executed_layers,
                             "ffn_correction_macs": state.correction_macs,
+                            **({"ffn_routes": state.routes} if state.routes else {}),
                         })
         dense = dense_hidden = None
         for name, (ffn, attention) in variants.items():
@@ -187,9 +188,14 @@ def _benchmark(args, model, tokenizer, requests, variants, hook, *, repeats, tim
                 dense = lp
             kl = F.kl_div(lp, dense, log_target=True, reduction="none").sum(-1).clamp_min(0)
             with prefill_ffn(ffn):
-                answer, _ = _generate(model, tokenizer, ids, attention, min(case.max_new_tokens, 48))
+                limit = getattr(args, "quality_limit", 48)
+                if case.kind == "long_form":
+                    limit = getattr(args, "long_form_limit", limit)
+                answer, _ = _generate(model, tokenizer, ids, attention,
+                                      min(case.max_new_tokens, limit))
             quality = case.score(answer)
-            if case.case_id.startswith(("calibration/", "validation/", "distant/")):
+            if (case.kind == "retrieval" and case.expected is not None
+                    and case.case_id.startswith(("calibration/", "validation/", "distant/", "heldout/"))):
                 quality["contains_reference"] = re.search(
                     r"\b" + re.escape(case.expected.casefold()) + r"\b", answer.casefold(),
                 ) is not None

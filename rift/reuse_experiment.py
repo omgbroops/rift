@@ -82,13 +82,16 @@ def _timed_prefill(model, tokens, plan, *, measure_first_token: bool = False, fi
     request = {}
     if fixed_continuation:
         cache = result.past_key_values
+        decode_begin = perf_counter()
         for token in fixed_continuation:
             model(input_ids=token, use_cache=True, past_key_values=cache, logits_to_keep=1)
         torch.cuda.synchronize()
+        decode_end = perf_counter()
         if cache.get_seq_length() != cache_tokens + len(fixed_continuation):
             raise RuntimeError("fixed continuation did not advance the native cache")
         request = {"fixed_decode_tokens": len(fixed_continuation),
-                   "prefill_plus_decode_wall_ms": 1000 * (perf_counter() - begin)}
+                   "fixed_decode_wall_ms": 1000 * (decode_end - decode_begin),
+                   "prefill_plus_decode_wall_ms": 1000 * (decode_end - begin)}
     return {
         "wall_ms": wall_ms,
         "cuda_ms": start.elapsed_time(end),
