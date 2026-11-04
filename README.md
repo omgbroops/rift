@@ -1,0 +1,46 @@
+# Rift
+
+Rift is an experimental inference engine for testing attention and cache optimizations against a dense baseline. It runs the installed `qwen3.5:4b` through Ollama on Sonion, provides a vLLM adapter for supported GPU hosts, and exposes a sparse prefill implementation through the Transformers attention registry.
+
+## Cross-layer attention research
+
+The Qwen2.5-3B experiment modifies attention inside Transformers. It inspects adjacent heads on calibration prompts, freezes a mapping, and evaluates structural matching and learned rank-limited correction on held-out fresh prompts. Each receiving layer keeps its own K/V and native decode cache. Stock SDPA is the performance baseline.
+
+```powershell
+python -m rift.reuse_experiment --output cross-layer.json
+```
+
+Use a CUDA build of PyTorch 2.10 and Transformers 5.22.1. The command defaults to the pinned `Qwen/Qwen2.5-3B-Instruct` checkpoint. Add `--model <snapshot> --local-files-only` for a local copy. See the [experiment method](docs/cross-layer-method.md) and [Sonion results](docs/cross-layer-results.md).
+
+Phase II adds a Triton replay backend that removes the quadratic donor map and retains fused dense attention for the remaining heads. Use `python -m rift.phase2_experiment --output phase2.json` to benchmark it on the same checkpoint. [Dataflow and reproduction](docs/phase2-replay.md) · [Phase II results](docs/phase2-results.md)
+
+## Run on Sonion
+
+Use a copy of the repository on Sonion with the installed Ollama model and Python 3.11 or newer.
+
+```powershell
+python -m rift --config configs/sonion.toml plan
+python -m rift --config configs/sonion.toml run "Reply with exactly RIFT_OK" --max-tokens 16
+python -m rift --config configs/sonion.toml serve --port 8765
+```
+
+The server is for single-tenant loopback experiments. It keeps one engine loaded and accepts `GET /plan` and `POST /generate` with JSON such as `{"prompt":"What is 2 + 2?","max_tokens":16}`. Invoke it from Sonion or forward its loopback port via SSH.
+
+## Reproduce the measurements
+
+Run sequentially from Sonion so the client timings exclude Tailscale and SSH. The KV comparison starts one isolated Ollama process per arm and verifies the requested cache types from their allocation logs.
+
+```powershell
+python -m rift.benchmark --output prefix.json
+python -m rift.kv_experiment --output kv.json
+```
+
+See [the measurements and raw outputs](docs/sonion-results.md) for model identity, workload details and limitations.
+
+## Optional runtimes and tensor tests
+
+- On a [supported vLLM GPU host](https://docs.vllm.ai/en/latest/getting_started/installation/gpu/), install vLLM in an isolated environment and select `configs/vllm.toml`. This configuration points to the Hugging Face checkpoint. It has not been run on Sonion.
+- Install the `transformers` extra in an environment with the appropriate PyTorch build to run `configs/qwen-sparse.toml`. The sparse hook is tested with a miniature Qwen3.5 checkpoint on CPU. Full-checkpoint speed and quality on Sonion are unmeasured.
+- Run the complete suite with `python -m unittest discover -s tests -v` in the Transformers environment. The base environment skips the optional tensor/model tests.
+
+[Architecture and integration status](docs/architecture.md) · [Attention research](docs/attention-research.md) · [Cache research](docs/cache-research.md)
