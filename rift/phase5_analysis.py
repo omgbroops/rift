@@ -57,12 +57,35 @@ def provenance(path):
     }
 
 
+def write_shards(report, directory):
+    """Store float32 channel arrays losslessly and keep the summaries in JSON."""
+    import numpy as np
+
+    directory.mkdir(parents=True, exist_ok=True)
+    layers = report["layers"]
+    fields = [key for key in layers[0] if key.startswith("channel_")]
+    names = []
+    for start in range(0, len(layers), 8):
+        group = layers[start:start + 8]
+        name = f"channels-{start:02}-{group[-1]['layer']:02}.npz"
+        np.savez_compressed(directory / name, **{
+            f"layer_{layer['layer']:02}_{field}": np.asarray(layer[field], dtype=np.float32)
+            for layer in group for field in fields
+        })
+        names.append(name)
+    manifest = {**report, "channel_fields": fields, "channel_shards": names,
+                "layers": [{k: v for k, v in layer.items() if k not in fields} for layer in layers]}
+    (directory / "manifest.json").write_text(json.dumps(manifest, indent=2, allow_nan=False) + "\n",
+                                              encoding="utf-8")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", required=True)
     parser.add_argument("--archive", type=Path, required=True)
     parser.add_argument("--teacher", type=Path, required=True)
-    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True,
+                        help="a .json.gz file or a directory for lossless channel shards")
     parser.add_argument("--seed", type=int, default=SEED)
     args = parser.parse_args()
     tokenizer, prompts = prepare(args.model, args.archive, args.seed)
@@ -76,9 +99,13 @@ def main():
     report = analyze(teacher["calibration"], teacher["validation"],
                      [domain(case) for case, _ in prompts["calibration"]],
                      [domain(case) for case, _ in prompts["validation"]])
-    with gzip.open(args.output, "wt", encoding="utf-8") as stream:
-        json.dump({"provenance": info, "ids": ids, "group": GROUP, "seed": args.seed,
-                   "capture_ms": times, "layers": report}, stream, separators=(",", ":"), allow_nan=False)
+    output = {"provenance": info, "ids": ids, "group": GROUP, "seed": args.seed,
+              "capture_ms": times, "layers": report}
+    if args.output.name.endswith(".json.gz"):
+        with gzip.open(args.output, "wt", encoding="utf-8") as stream:
+            json.dump(output, stream, separators=(",", ":"), allow_nan=False)
+    else:
+        write_shards(output, args.output)
     torch.save({"provenance": info, "ids": ids, "group": GROUP, "seed": args.seed, **teacher}, args.teacher)
 
 
