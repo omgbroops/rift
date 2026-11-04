@@ -33,15 +33,19 @@ class QasperWorkload(Phase2Workload):
         return {"exact_match": prediction in references, "answer_f1": f1}
 
 
-def build_qasper_workloads(path, token_count, maximum_tokens, seed, count=6):
-    with ZipFile(path) as archive, archive.open(MEMBER) as stream:
+def build_qasper_workloads(path, token_count, maximum_tokens, seed, count=6, *, dataset="qasper"):
+    if dataset not in {"qasper", "multifieldqa_en"}:
+        raise ValueError("unsupported LongBench QA dataset")
+    with ZipFile(path) as archive, archive.open(f"data/{dataset}.jsonl") as stream:
         rows = [json.loads(line) for line in stream]
     rows.sort(key=lambda row: sha256(f"{seed}:{row['_id']}".encode()).digest())
     workloads = []
     for row in rows:
+        source = "research article" if dataset == "qasper" else "document"
+        reference = "article" if dataset == "qasper" else "document"
         prompt = (
-            "Read the research article below. Answer from the article in one short phrase or sentence. "
-            "For yes/no questions reply yes or no. If the article does not provide the answer, "
+            f"Read the {source} below. Answer from the {reference} in one short phrase or sentence. "
+            f"For yes/no questions reply yes or no. If the {reference} does not provide the answer, "
             "reply unanswerable.\n\n"
             f"{row['context']}\n\nQuestion: {row['input']}"
         )
@@ -50,9 +54,9 @@ def build_qasper_workloads(path, token_count, maximum_tokens, seed, count=6):
         references = tuple(answer for answer in row["answers"] if answer.strip())
         if references:
             workloads.append(QasperWorkload(
-                f"qasper/{row['_id']}", "retrieval", prompt, references[0], references[0], 48,
+                f"{dataset}/{row['_id']}", "retrieval", prompt, references[0], references[0], 48,
                 references=references,
             ))
         if len(workloads) == count:
             return workloads
-    raise ValueError(f"Qasper archive did not supply {count} eligible cases")
+    raise ValueError(f"{dataset} archive did not supply {count} eligible cases")
