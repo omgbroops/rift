@@ -1,0 +1,13 @@
+[model]
+runtime = "transformers"
+model = "Qwen/Qwen3.5-4B"
+device = "cuda"
+context = 8192
+
+[policy]
+attention = "sparse"
+reuse = "off"
+sparse_min_context = 2048
+sparse_block_size = 64
+sparse_max_blocks = 16
+sparse_local_blocks = 2
