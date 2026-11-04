@@ -67,6 +67,7 @@ def inspect(model, requests, *, group, block):
                 "scores": scores,
                 "channel_energy": channel.sum(0),
                 "activation_energy": activation[0].float().square().sum(0),
+                "tokens": activation.size(1),
             })
 
         handles.append(mlp.register_forward_pre_hook(read_input))
@@ -129,7 +130,8 @@ def compare(teacher, fitted, fraction):
                                                / weighted.sum().clamp_min(1e-12)).item(),
             "static_channel_weighted_mass": (weighted[fit["channel_rank"][:channel_count]].sum()
                                               / weighted.sum().clamp_min(1e-12)).item(),
-            "activation_rms_by_prompt": [r["activation_energy"].mean().sqrt().item() for r in rows],
+            "activation_rms_by_prompt": [(r["activation_energy"].mean() / r["tokens"]).sqrt().item()
+                                         for r in rows],
             "weighted_energy_by_prompt": [r["channel_energy"].sum().item() for r in rows],
         })
     return diagnostics

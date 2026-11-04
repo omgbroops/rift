@@ -7,6 +7,7 @@ from hashlib import file_digest
 import json
 from pathlib import Path
 import random
+import re
 from statistics import mean, median
 from time import perf_counter
 
@@ -113,6 +114,7 @@ def _select(rows):
                 arm["continuation_kl"] <= limits["maximum_kl"]
                 and arm["nll"] - base["nll"] <= limits["maximum_nll_increase"]
                 and (not base.get("quality", {}).get("exact_match") or arm["quality"]["exact_match"])
+                and (not base["quality"].get("contains_reference") or arm["quality"].get("contains_reference"))
             )
         if eligible and min(paired) >= limits["minimum_speedup"]:
             winners.append((median(paired), name))
@@ -186,10 +188,15 @@ def _benchmark(args, model, tokenizer, requests, variants, hook, *, repeats, tim
             kl = F.kl_div(lp, dense, log_target=True, reduction="none").sum(-1).clamp_min(0)
             with prefill_ffn(ffn):
                 answer, _ = _generate(model, tokenizer, ids, attention, min(case.max_new_tokens, 48))
+            quality = case.score(answer)
+            if case.case_id.startswith(("calibration/", "validation/", "distant/")):
+                quality["contains_reference"] = re.search(
+                    r"\b" + re.escape(case.expected.casefold()) + r"\b", answer.casefold(),
+                ) is not None
             records[name].update({
                 "continuation_kl": kl.mean().item(), "first_token_kl": kl[0, 0].item(),
                 "nll": -lp.gather(-1, reference.unsqueeze(-1)).mean().item(),
-                "answer": answer, "quality": case.score(answer),
+                "answer": answer, "quality": quality,
             })
             if profile and case.case_id == longest:
                 stages = EventStages()
@@ -210,7 +217,8 @@ def _benchmark(args, model, tokenizer, requests, variants, hook, *, repeats, tim
                     "last_hidden_nmse": ((hidden[0] - dense_hidden).square().sum()
                                          / dense_hidden.square().sum().clamp_min(1e-12)).item(),
                 }
-        observations.append({"id": case.case_id, "kind": case.kind, "tokens": ids.size(1), "variants": records})
+        observations.append({"id": case.case_id, "kind": case.kind, "tokens": ids.size(1),
+                             "expected": case.expected, "variants": records})
         print(f"{case.case_id} {ids.size(1)} tokens " + ", ".join(
             f"{name}={median(x['wall_ms'] for x in record['prefill']):.1f}ms"
             for name, record in records.items() if record["prefill"]
