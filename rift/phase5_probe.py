@@ -14,7 +14,7 @@ from .ffn_probe import EventStages, dense_ffn
 from .ffn_runtime import pack_layer, run_packed
 from .hybrid_ffn import make_masks, packed_residual
 from .kernels.sparse_ffn import selected_ffn
-from .phase5_analysis import GROUP, load_model
+from .phase5_analysis import GROUP, load_model, provenance
 from .phase5_experiment import RATIOS, rounded
 
 
@@ -22,6 +22,10 @@ from .phase5_experiment import RATIOS, rounded
 def run(args):
     teacher = torch.load(args.teacher, map_location="cpu", weights_only=True)
     experiment = json.loads(args.results.read_text(encoding="utf-8"))
+    info = provenance(args.model)
+    if (info != experiment["provenance"] or info != teacher["provenance"]
+            or teacher["seed"] != experiment["seed"] or teacher["group"] != GROUP):
+        raise ValueError("probe model or teacher differs from the whole-model experiment")
     layer = int(next(iter(experiment["schedule"])))
     model = load_model(args.model)
     mlp = model.model.layers[layer].mlp
