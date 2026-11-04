@@ -317,3 +317,4 @@ if __name__ == "__main__":
     if args.repetitions < 1:
         parser.error("at least one timing repetition is required")
     _write(args.output, run(args))
+    args.output.with_suffix(".checkpoint.json").unlink(missing_ok=True)
