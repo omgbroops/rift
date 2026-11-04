@@ -94,6 +94,13 @@ class DenseCudaTests(unittest.TestCase):
             self.assertEqual(decoded.past_key_values.get_seq_length(), 771)
             torch.testing.assert_close(model(input_ids=batch, attention_mask=mask).logits, padded, atol=0, rtol=0)
             self.assertEqual(len(stages.events), n)
+            calls = []
+            handle = model.model.layers[0].mlp.gate_proj.register_forward_hook(lambda *_: calls.append(1))
+            try:
+                model(input_ids=ids, use_cache=False, logits_to_keep=1)
+            finally:
+                handle.remove()
+            self.assertEqual(calls, [1])
 
     @torch.inference_mode()
     def test_graph_leases_fresh_native_caches_and_eager_shape_fallback(self):

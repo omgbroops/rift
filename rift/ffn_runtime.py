@@ -87,6 +87,8 @@ def run_packed(x, plan, stage, prefix="packed"):
 
 
 def _mlp_forward(index, mlp, original):
+    from transformers.activations import SiLUActivation
+
     from .dense_ffn import fused_projections
     from .kernels.sparse_ffn import selected_ffn, swiglu
 
@@ -107,15 +109,19 @@ def _mlp_forward(index, mlp, original):
         if plan is not None and plan.mode in ("cross", "hybrid_cross") and index and previous is None:
             return original(x)
         if plan is None:
-            weights = mlp.gate_proj.weight, mlp.up_proj.weight
-            if (policy.fused_projection and x.size(1) >= 768 and x.size(-1) == 2048
-                    and all(w.shape == (11008, 2048) and w.is_contiguous()
-                            and w.dtype == x.dtype and w.device == x.device for w in weights)
-                    and mlp.gate_proj.bias is None and mlp.up_proj.bias is None):
-                with request.stage("dense_gate_up_activation"):
-                    act = fused_projections(x, *weights, tile=(64, 64, 32))
-                with request.stage("dense_down"):
-                    return mlp.down_proj(act)
+            if (type(mlp.act_fn) not in (SiLUActivation, torch.nn.SiLU) or mlp.act_fn._forward_pre_hooks
+                    or mlp.act_fn._forward_hooks):
+                return original(x)
+            if policy.fused_projection and x.size(1) >= 768 and x.size(-1) == 2048:
+                projections = (mlp.gate_proj, mlp.up_proj)
+                if all(type(proj) is torch.nn.Linear and proj.bias is None
+                       and not (proj._forward_pre_hooks or proj._forward_hooks)
+                       and proj.weight.shape == (11008, 2048) and proj.weight.is_contiguous()
+                       and proj.weight.dtype == x.dtype and proj.weight.device == x.device for proj in projections):
+                    with request.stage("dense_gate_up_activation"):
+                        act = fused_projections(x, *(proj.weight for proj in projections), tile=(64, 64, 32))
+                    with request.stage("dense_down"):
+                        return mlp.down_proj(act)
             if not policy.fused_dense:
                 return original(x)
             with request.stage("dense_gate"):
