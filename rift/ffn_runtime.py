@@ -22,6 +22,8 @@ class LayerFFN:
     pair: torch.Tensor | None = None
     down: torch.Tensor | None = None
     correction: tuple[torch.Tensor, ...] = ()
+    adaptive: object = None
+    bias: torch.Tensor | None = None
 
 
 @dataclass
@@ -41,6 +43,7 @@ class _Request:
     omitted_macs: int = 0
     correction_macs: int = 0
     executed_layers: int = 0
+    routes: dict[int, str] = field(default_factory=dict)
 
 
 _policy = ContextVar("rift_ffn_policy", default=None)
@@ -67,7 +70,18 @@ def pack_layer(mlp, channels):
 
 def packed_bytes(policy):
     return sum(t.numel() * t.element_size() for layer in policy.layers.values()
-               for t in (layer.pair, layer.down, *layer.correction) if t is not None)
+               for t in (layer.pair, layer.down, layer.bias, *layer.correction) if t is not None)
+
+
+def run_packed(x, plan, stage, prefix="packed"):
+    from .kernels.sparse_ffn import swiglu
+
+    with stage(f"{prefix}_gate_up"):
+        pair = F.linear(x, plan.pair)
+    with stage(f"{prefix}_activation"):
+        act = swiglu(pair)
+    with stage(f"{prefix}_down"):
+        return F.linear(act, plan.down, plan.bias)
 
 
 def _mlp_forward(index, mlp, original):
@@ -84,10 +98,10 @@ def _mlp_forward(index, mlp, original):
         next_plan = policy.layers.get(index + 1)
         previous = request.previous
         request.previous = None
-        if next_plan is not None and next_plan.mode == "cross":
+        if next_plan is not None and next_plan.mode in ("cross", "hybrid_cross"):
             with request.stage("cross_features"):
                 request.previous = features(x, policy.group)
-        if plan is not None and plan.mode == "cross" and index and previous is None:
+        if plan is not None and plan.mode in ("cross", "hybrid_cross") and index and previous is None:
             return original(x)
         if plan is None:
             if not policy.fused_dense:
@@ -100,19 +114,18 @@ def _mlp_forward(index, mlp, original):
                 act = swiglu(gate, up)
             with request.stage("dense_down"):
                 return mlp.down_proj(act)
-        if plan.mode == "packed":
-            with request.stage("packed_gate_up"):
-                pair = F.linear(x, plan.pair)
-            with request.stage("packed_activation"):
-                act = swiglu(pair)
-            with request.stage("packed_down"):
-                output = F.linear(act, plan.down)
+        if plan.adaptive is not None:
+            inputs = previous if plan.mode == "hybrid_cross" and index else None
+            output, omitted, route = plan.adaptive.execute(x, inputs, mlp, policy.group, request.stage)
+            request.routes[index] = route
+        elif plan.mode == "packed":
+            output = run_packed(x, plan, request.stage)
             if plan.correction:
                 first, first_bias, second, second_bias = plan.correction
                 with request.stage("correction"):
                     output = output + F.linear(F.linear(x, first, first_bias), second, second_bias)
                 request.correction_macs += x.size(1) * (first.numel() + second.numel())
-            width = plan.count
+            omitted = x.size(1) * (mlp.intermediate_size - plan.count)
         else:
             with request.stage("predict"):
                 if plan.mode == "static":
@@ -123,11 +136,10 @@ def _mlp_forward(index, mlp, original):
                     ids = plan.predictor.rank(inputs, plan.count)
             output = selected_ffn(x, mlp.gate_proj.weight, mlp.up_proj.weight, mlp.down_proj.weight,
                                   ids, plan.block, policy.group, request.stage)
-            width = plan.block * plan.count
-        omitted = mlp.intermediate_size - width
-        request.skipped += x.size(1) * omitted
-        request.omitted_macs += 3 * x.size(1) * omitted * mlp.hidden_size
-        request.executed_layers += 1
+            omitted = x.size(1) * (mlp.intermediate_size - plan.block * plan.count)
+        request.skipped += omitted
+        request.omitted_macs += 3 * omitted * mlp.hidden_size
+        request.executed_layers += int(omitted > 0)
         return output
 
     return forward
