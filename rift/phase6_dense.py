@@ -11,7 +11,9 @@ from types import SimpleNamespace
 
 import torch
 from torch.nn import functional as F
+from transformers.modeling_outputs import CausalLMOutputWithPast
 
+from .dense_ffn import fork_full_attention_cache
 from .ffn_probe import EventStages
 from .ffn_runtime import FFNPolicy, install_ffn, prefill_ffn
 from .phase2_experiment import _forced, _generate, _paired_estimate
@@ -77,11 +79,14 @@ def quality(model, tokenizer, case, ids, ref, arms, *, layers=False, native_pari
                 ffns.append(y[:, ::take].float())
             hooks.extend((layer.mlp, layer_hook) for layer in model.model.layers)
         with prefill_ffn(policy), capture_hooks(hooks):
-            logits = _forced(model, ids, None, ref).log_softmax(-1)
+            fresh = model(input_ids=ids, use_cache=True, logits_to_keep=1)
+        branch = CausalLMOutputWithPast(logits=fresh.logits,
+                                        past_key_values=fork_full_attention_cache(fresh.past_key_values))
+        logits = _forced(model, ids, None, ref, prefilled=branch).log_softmax(-1)
+        del branch
         if base is None:
             base, base_hidden, base_layers = logits, hidden[0], ffns[:len(model.model.layers)]
-        with prefill_ffn(policy):
-            answer, generation = _generate(model, tokenizer, ids, None, min(32, case.max_new_tokens))
+        answer, generation = _generate(model, tokenizer, ids, None, min(32, case.max_new_tokens), prefilled=fresh)
         score = case.score(answer)
         if case.kind == "retrieval" and case.case_id.startswith("phase6/"):
             score["contains_reference"] = case.expected.casefold() in answer.casefold()

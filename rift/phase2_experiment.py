@@ -151,8 +151,8 @@ def _retained_mass(plan, pair, q, k, scale, donor):
     return (logits.softmax(-1) * selected).sum(-1).mean(-1).tolist()
 
 
-def _forced(model, tokens, plan, continuation):
-    result, _ = _forward(model, tokens, plan)
+def _forced(model, tokens, plan, continuation, *, prefilled=None):
+    result = _forward(model, tokens, plan)[0] if prefilled is None else prefilled
     first = result.logits.float()
     if continuation.shape[-1] == 1:
         return first
@@ -165,8 +165,8 @@ def _forced(model, tokens, plan, continuation):
     return torch.cat((first, tail.logits.float()), dim=1)
 
 
-def _generate(model, tokenizer, tokens, plan, limit):
-    result, _ = _forward(model, tokens, plan)
+def _generate(model, tokenizer, tokens, plan, limit, *, prefilled=None):
+    result = _forward(model, tokens, plan)[0] if prefilled is None else prefilled
     eos = model.generation_config.eos_token_id
     stops = {eos} if isinstance(eos, int) else set(eos or [])
     generated = []

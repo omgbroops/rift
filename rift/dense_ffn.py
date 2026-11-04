@@ -32,6 +32,16 @@ def native_ffn(x, gate, up, down):
     return F.linear(F.silu(F.linear(x, gate)) * F.linear(x, up), down)
 
 
+def fork_full_attention_cache(cache):
+    """Fork append-only native cache metadata while sharing the prefill buffers."""
+    if (type(cache) is not DynamicCache or cache.offloading
+            or any(type(layer) is not DynamicLayer for layer in cache.layers)):
+        raise ValueError("cache fork requires a non-offloaded full attention DynamicCache")
+    result = copy(cache)
+    result.layers = [copy(layer) for layer in cache.layers]
+    return result
+
+
 class FreshPrefillGraph:
     """One serial replay slot. The cache and logits are borrowed until lease exit.
 
@@ -62,10 +72,7 @@ class FreshPrefillGraph:
         with torch.cuda.graph(self.graph, stream=warm):
             captured = forward(self.ids)
         self.logits = captured.logits
-        self.cache = captured.past_key_values
-        if (type(self.cache) is not DynamicCache or self.cache.offloading
-                or any(type(layer) is not DynamicLayer for layer in self.cache.layers)):
-            raise ValueError("fresh replay requires a non-offloaded full attention DynamicCache")
+        self.cache = fork_full_attention_cache(captured.past_key_values)
         torch.cuda.synchronize(tokens.device)
         self.preparation_ms = (perf_counter() - begin) * 1000
 
@@ -82,8 +89,7 @@ class FreshPrefillGraph:
         try:
             self.ids.copy_(tokens)
             self.graph.replay()
-            cache = copy(self.cache)
-            cache.layers = [copy(layer) for layer in self.cache.layers]
+            cache = fork_full_attention_cache(self.cache)
             yield CausalLMOutputWithPast(logits=self.logits, past_key_values=cache)
         finally:
             self.active = False
