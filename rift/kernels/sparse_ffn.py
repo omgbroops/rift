@@ -8,11 +8,13 @@ import triton.language as tl
 @triton.jit
 def _gate_up(X, G, U, IDS, A, tokens, hidden: tl.constexpr, kept: tl.constexpr,
              GROUP: tl.constexpr, BLOCK: tl.constexpr, M: tl.constexpr, N: tl.constexpr, K: tl.constexpr,
-             PACKED_PROFILES: tl.constexpr):
+             PACKED_PROFILES: tl.constexpr, DENSE: tl.constexpr = False):
     rows = tl.program_id(0) * M + tl.arange(0, M)
     column = tl.program_id(1) * N
     group = tl.program_id(0) * M // GROUP
-    if PACKED_PROFILES:
+    if DENSE:
+        block = column // BLOCK
+    elif PACKED_PROFILES:
         block = tl.load(IDS + group) * kept + column // BLOCK
     else:
         block = tl.load(IDS + group * kept + column // BLOCK)

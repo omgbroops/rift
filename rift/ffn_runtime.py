@@ -32,6 +32,8 @@ class FFNPolicy:
     group: int = 256
     minimum_tokens: int = 256
     fused_dense: bool = False
+    fused_norm: bool = False
+    fused_projection: bool = False
 
 
 @dataclass
@@ -85,6 +87,7 @@ def run_packed(x, plan, stage, prefix="packed"):
 
 
 def _mlp_forward(index, mlp, original):
+    from .dense_ffn import fused_projections
     from .kernels.sparse_ffn import selected_ffn, swiglu
 
     @wraps(original)
@@ -104,6 +107,15 @@ def _mlp_forward(index, mlp, original):
         if plan is not None and plan.mode in ("cross", "hybrid_cross") and index and previous is None:
             return original(x)
         if plan is None:
+            weights = mlp.gate_proj.weight, mlp.up_proj.weight
+            if (policy.fused_projection and x.size(1) >= 768 and x.size(-1) == 2048
+                    and all(w.shape == (11008, 2048) and w.is_contiguous()
+                            and w.dtype == x.dtype and w.device == x.device for w in weights)
+                    and mlp.gate_proj.bias is None and mlp.up_proj.bias is None):
+                with request.stage("dense_gate_up_activation"):
+                    act = fused_projections(x, *weights, tile=(64, 64, 32))
+                with request.stage("dense_down"):
+                    return mlp.down_proj(act)
             if not policy.fused_dense:
                 return original(x)
             with request.stage("dense_gate"):
@@ -145,6 +157,23 @@ def _mlp_forward(index, mlp, original):
     return forward
 
 
+def _norm_forward(module, original):
+    from .kernels.dense_norm import rms_norm
+
+    @wraps(original)
+    def forward(x):
+        request = _request.get()
+        if (request is None or not request.policy.fused_norm or module.training
+                or x.ndim != 3 or x.size(0) != 1 or not x.is_cuda or x.dtype != torch.bfloat16
+                or not x.is_contiguous() or module.weight.dtype != x.dtype or x.size(-1) != 2048
+                or not module.weight.is_contiguous() or module.weight.device != x.device):
+            return original(x)
+        with request.stage("fused_norm"):
+            return rms_norm(x, module.weight, module.variance_epsilon)
+
+    return forward
+
+
 @contextmanager
 def install_ffn(model):
     """Install request-scoped dispatch. Model parameters and state dict stay intact."""
@@ -175,6 +204,12 @@ def install_ffn(model):
             mlp = layer.mlp
             originals.append((mlp, mlp.forward))
             mlp.forward = _mlp_forward(index, mlp, mlp.forward)
+            for norm in (layer.input_layernorm, layer.post_attention_layernorm):
+                originals.append((norm, norm.forward))
+                norm.forward = _norm_forward(norm, norm.forward)
+        norm = model.model.norm
+        originals.append((norm, norm.forward))
+        norm.forward = _norm_forward(norm, norm.forward)
         model.forward = forward
         yield
     finally:
