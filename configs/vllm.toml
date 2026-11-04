@@ -1,0 +1,10 @@
+[model]
+runtime = "vllm"
+model = "Qwen/Qwen3.5-4B"
+context = 4096
+gpu_memory_utilization = 0.85
+
+[policy]
+attention = "dense"
+reuse = "off"
+kv_cache = "runtime"
