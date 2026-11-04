@@ -34,7 +34,7 @@ class QasperWorkload(Phase2Workload):
 
 
 def build_qasper_workloads(path, token_count, maximum_tokens, seed, count=6, *, dataset="qasper",
-                           unique_documents=False):
+                           unique_documents=False, excluded_documents=(), minimum_tokens=3200):
     if dataset not in {"qasper", "multifieldqa_en"}:
         raise ValueError("unsupported LongBench QA dataset")
     with ZipFile(path) as archive, archive.open(f"data/{dataset}.jsonl") as stream:
@@ -42,7 +42,11 @@ def build_qasper_workloads(path, token_count, maximum_tokens, seed, count=6, *, 
     rows.sort(key=lambda row: sha256(f"{seed}:{row['_id']}".encode()).digest())
     workloads = []
     seen = set()
+    excluded = set(excluded_documents)
     for row in rows:
+        document = sha256(row["context"].encode()) if unique_documents or excluded else None
+        if excluded and document.hexdigest() in excluded:
+            continue
         source = "research article" if dataset == "qasper" else "document"
         reference = "article" if dataset == "qasper" else "document"
         prompt = (
@@ -51,15 +55,15 @@ def build_qasper_workloads(path, token_count, maximum_tokens, seed, count=6, *, 
             "reply unanswerable.\n\n"
             f"{row['context']}\n\nQuestion: {row['input']}"
         )
-        if not 3200 <= token_count(prompt) <= maximum_tokens:
+        if not minimum_tokens <= token_count(prompt) <= maximum_tokens:
             continue
         references = tuple(answer for answer in row["answers"] if answer.strip())
         if references:
             if unique_documents:
-                document = sha256(row["context"].encode()).digest()
-                if document in seen:
+                key = document.digest()
+                if key in seen:
                     continue
-                seen.add(document)
+                seen.add(key)
             workloads.append(QasperWorkload(
                 f"{dataset}/{row['_id']}", "retrieval", prompt, references[0], references[0], 48,
                 references=references,
