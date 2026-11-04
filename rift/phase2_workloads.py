@@ -9,7 +9,7 @@ import re
 from typing import Literal
 
 
-Kind = Literal["policy", "reasoning", "coding", "long_form"]
+Kind = Literal["policy", "reasoning", "coding", "long_form", "retrieval", "factual", "constraints", "summary"]
 
 
 def _canonical_json(text: str) -> str:
