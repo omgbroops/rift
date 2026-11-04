@@ -52,6 +52,8 @@ class CompactReuse:
     packed_plan: bool = False
     query_tile: int | None = None
     share_identical: bool = False
+    scores: str = "donor"
+    tile_source: str = "donor"
 
     def __post_init__(self) -> None:
         if self.block_size not in {32, 64} or self.local_blocks < 1 or self.min_tokens < 2:
@@ -60,6 +62,12 @@ class CompactReuse:
             raise ValueError("the local budget must fit inside the total tile budget")
         if self.routing not in {"torch", "triton"} or self.query_tile not in {None, 32, self.block_size}:
             raise ValueError("invalid compact router or query tile")
+        if self.scores not in {"donor", "target"} or self.tile_source not in {"donor", "target"}:
+            raise ValueError("invalid score or tile source")
+        if self.scores == "donor" and self.tile_source != "donor":
+            raise ValueError("donor scores require donor routing")
+        if self.scores == "target" and self.share_identical:
+            raise ValueError("distinct target queries cannot share output")
 
 
 @dataclass(frozen=True)
@@ -76,6 +84,7 @@ class _PreparedPair:
     compact_aliases: Tensor | None
     compact_dense_kv: Tensor | None
     compact_dense_native_gqa: bool
+    dense_group_slices: tuple[tuple[int, int, int], ...]
 
 
 class ReusePlan:
@@ -97,6 +106,8 @@ class ReusePlan:
         self.kv_lookup = torch.arange(heads, device=device) // (heads // kv_heads)
         self.recompute_targets = recompute_targets
         self.compact = compact
+        self.selective_q: dict[int, tuple[Tensor, Tensor | None]] = {}
+        self.grouped_complement = False
         self.compact_available = (
             compact is not None
             and torch.device(device).type == "cuda"
@@ -109,10 +120,13 @@ class ReusePlan:
         self.sources: dict[int, _PreparedPair] = {}
         self.targets: dict[int, _PreparedPair] = {}
         layers: set[int] = set()
+        target_only = compact is not None and compact.tile_source == "target"
         if corrections is not None and set(corrections) != {pair.target_layer for pair in pairs}:
             raise ValueError("provide one learned correction for each target layer")
         for pair in pairs:
-            if layers.intersection((pair.source_layer, pair.target_layer)):
+            if pair.target_layer in self.targets or (
+                not target_only and layers.intersection((pair.source_layer, pair.target_layer))
+            ):
                 raise ValueError("reuse pairs must be disjoint")
             if max(*pair.source_heads, *pair.target_heads) >= heads:
                 raise ValueError("invalid head index for this model")
@@ -135,16 +149,19 @@ class ReusePlan:
                 rows = []
                 for target, source in zip(pair.target_heads, pair.source_heads, strict=True):
                     target_kv = target // group_size
+                    score_head = source if compact.scores == "donor" else target
                     if compact.share_identical:
                         group = groups.setdefault((source, target_kv), [])
                         group.append(target)
                         if len(group) > 1:
                             continue
-                    rows.append((target, source, source // group_size, target_kv))
+                    rows.append((target, score_head, score_head // group_size, target_kv))
                 mapping = torch.tensor(rows, dtype=torch.int32, device=device)
-                order = tuple(source_heads.index(row[1]) for row in rows)
-                if order != tuple(range(len(source_heads))):
-                    compact_order = torch.tensor(order, device=device)
+                if compact.tile_source == "donor":
+                    route_heads = (row[1] for row in rows) if compact.scores == "donor" else pair.source_heads
+                    order = tuple(source_heads.index(head) for head in route_heads)
+                    if order != tuple(range(len(source_heads))):
+                        compact_order = torch.tensor(order, device=device)
                 alias_count = max((len(group) - 1 for group in groups.values()), default=0)
                 if alias_count:
                     aliases = torch.tensor(
@@ -167,8 +184,11 @@ class ReusePlan:
                     dense_kv, dtype=torch.long, device=device,
                 ),
                 balanced,
+                tuple((group, dense_kv.index(group), dense_kv.count(group))
+                      for group in dict.fromkeys(dense_kv)),
             )
-            self.sources[pair.source_layer] = prepared
+            if not target_only:
+                self.sources[pair.source_layer] = prepared
             self.targets[pair.target_layer] = prepared
 
 
@@ -259,46 +279,61 @@ def _merge(
         return out.transpose(0, 1).unsqueeze(0).contiguous()
 
 
-def _compact_target(state, plan, pair, query, key, value, scale):
+def _compact_target(state, plan, pair, query, key, value, scale, *, packed_query=False):
     from .kernels.fused_reuse import fused_reuse
 
-    donor = state.snapshots.pop(pair.pair.target_layer, None)
-    if donor is None:
-        return None
-    donor_q, donor_k, donor_scale = donor
     config = plan.compact
+    if config.tile_source == "donor":
+        donor = state.snapshots.pop(pair.pair.target_layer, None)
+        if donor is None:
+            return None
+        route_q, route_k, route_scale = donor
+        route_heads = pair.source
+    else:
+        route_q, route_k, route_scale = query, key, scale
+        route_heads = pair.target
+    score_q, score_k, score_scale = (
+        (route_q, route_k, route_scale) if config.scores == "donor" else (query, key, scale)
+    )
     if config.routing == "triton":
         from .kernels.triton_routing import route_donor_blocks_triton as route
     else:
         from .kernels.block_routing import route_donor_blocks as route
     mapping = pair.compact_mapping
     length = query.shape[-2]
-    output = query.new_empty((length, query.shape[0], query.shape[-1]))
+    output = query.new_empty((length, plan.kv_lookup.numel(), query.shape[-1]))
     dense_heads = pair.target_dense
     if dense_heads.numel():
         native_gqa = pair.compact_dense_native_gqa
         with state.stage("dense_complement_gather"):
-            dense_query = query.index_select(0, dense_heads).unsqueeze(0)
-            dense_key = key if native_gqa else key.index_select(0, pair.compact_dense_kv)
-            dense_value = value if native_gqa else value.index_select(0, pair.compact_dense_kv)
-        with state.stage("dense_complement_sdpa"):
-            dense = F.scaled_dot_product_attention(
-                dense_query, dense_key.unsqueeze(0), dense_value.unsqueeze(0),
-                is_causal=True, scale=scale, enable_gqa=native_gqa and dense_heads.numel() != key.shape[0],
-            )
-        with state.stage("dense_result_scatter"):
-            output.index_copy_(1, dense_heads, dense[0].transpose(0, 1))
+            dense_query = (query if packed_query else query.index_select(0, dense_heads)).unsqueeze(0)
+        grouped = plan.grouped_complement and not native_gqa
+        groups = pair.dense_group_slices if grouped else ((None, 0, dense_heads.numel()),)
+        for group, start, count in groups:
+            with state.stage("dense_complement_gather"):
+                if group is not None:
+                    dense_key, dense_value = key[group:group + 1], value[group:group + 1]
+                else:
+                    dense_key = key if native_gqa else key.index_select(0, pair.compact_dense_kv)
+                    dense_value = value if native_gqa else value.index_select(0, pair.compact_dense_kv)
+            with state.stage("dense_complement_sdpa"):
+                dense = F.scaled_dot_product_attention(
+                    dense_query[:, start:start + count], dense_key.unsqueeze(0), dense_value.unsqueeze(0),
+                    is_causal=True, scale=scale, enable_gqa=count != dense_key.shape[0],
+                )
+            with state.stage("dense_result_scatter"):
+                output.index_copy_(1, dense_heads[start:start + count], dense[0].transpose(0, 1))
     with state.stage("compact_route"):
         routes = route(
-            donor_q, donor_k, pair.source, block_size=config.block_size,
+            route_q, route_k, route_heads, block_size=config.block_size,
             max_blocks=config.max_blocks, local_blocks=config.local_blocks,
         )
         if pair.compact_donor_order is not None:
             routes = routes.index_select(0, pair.compact_donor_order)
     with state.stage("compact_consume"):
         fused_reuse(
-            donor_q, donor_k, value, routes, mapping, output,
-            block_size=config.block_size, scale=donor_scale,
+            score_q, score_k, value, routes, mapping, output,
+            block_size=config.block_size, scale=score_scale,
             packed_plan=config.packed_plan, query_tile=config.query_tile,
             output_aliases=pair.compact_aliases,
         )
