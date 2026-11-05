@@ -2,6 +2,7 @@
 
 from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
+from threading import Lock
 
 import torch
 
@@ -105,11 +106,15 @@ class MixedPlan:
     def __init__(self, model, selector, peaks, *, minimum_rows=1):
         self.modules = []
         self.shared = []
+        self.lease = Lock()
         scales = {}
         for name, parent, leaf, original in eligible_linears(model):
             precision = selector(name)
             if precision is None:
                 continue
+            if (not original.weight.is_cuda or original.weight.dtype != torch.bfloat16
+                    or not original.weight.is_contiguous() or original._forward_pre_hooks or original._forward_hooks):
+                raise ValueError(f"mixed precision needs an unhooked contiguous CUDA BF16 linear: {name}")
             factor = None if precision == "mxfp8" else factor_for(original.weight.abs().amax(), precision)
             packed = quantize(original.weight, factor, precision)
             source = name
@@ -129,6 +134,8 @@ class MixedPlan:
 
     @contextmanager
     def activate(self, stage=nullcontext):
+        if not self.lease.acquire(blocking=False):
+            raise RuntimeError("the mixed precision plan is already leased")
         installed = []
         try:
             for parent, leaf, module in self.modules:
@@ -142,3 +149,4 @@ class MixedPlan:
             self.shared.clear()
             for parent, leaf, original in installed:
                 setattr(parent, leaf, original)
+            self.lease.release()

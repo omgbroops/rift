@@ -119,6 +119,9 @@ class NativePrecisionTests(unittest.TestCase):
             with plan.activate():
                 wrapped = model.model.projections.linear
                 self.assertIs(wrapped.weight, original.weight)
+                with self.assertRaisesRegex(RuntimeError, "already leased"):
+                    with plan.activate():
+                        self.fail("nested lease entered")
                 self.assertEqual(wrapped(torch.ones(1, 1, 64, device="cuda", dtype=torch.bfloat16)).dtype,
                                  torch.bfloat16)
                 raise ValueError("force restoration")
