@@ -76,3 +76,26 @@ def test_standalone_agreement_matches_seed_shape_and_trial():
     assert result["compared"] == 2
     assert result["changed_requests"] == [{"seed": 2, "input_tokens": 512, "output_tokens": 3, "round": 0,
                                             "first_divergent_token": 1}]
+
+
+def test_native_failure_reports_request_fingerprint_without_changing_error(capsys):
+    from hashlib import sha256
+    from io import StringIO
+    from types import SimpleNamespace
+
+    import pytest
+    from rift.llama_native import NativeWorker
+
+    worker = NativeWorker.__new__(NativeWorker)
+    worker.process = SimpleNamespace(stdin=StringIO())
+
+    def fail():
+        raise RuntimeError("worker exited")
+
+    worker._receive = fail
+    with pytest.raises(RuntimeError, match="^worker exited$"):
+        worker._call("request", prompt=[7, 12], cap=1)
+    log = capsys.readouterr().err
+    assert "during request, prompt_tokens=2" in log
+    assert sha256(str([7, 12]).encode()).hexdigest() in log
+    assert json.loads(worker.process.stdin.getvalue()) == ["request", {"prompt": [7, 12], "cap": 1}]

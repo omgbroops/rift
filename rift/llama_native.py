@@ -1,7 +1,7 @@
 """Minimal ctypes binding for the pinned Windows llama.cpp b12119 C ABI."""
 
 import ctypes as C
-from hashlib import file_digest
+from hashlib import file_digest, sha256
 import json
 import os
 from pathlib import Path
@@ -89,6 +89,8 @@ class NativeLlama:
                 value = message.decode("utf-8", errors="replace")
                 if level >= 2 and len(self.log) < 1000:
                     self.log.append(value)
+                if level == 4:
+                    print(value, file=sys.stderr, end="", flush=True)
 
             self.callback = record
             self._api("log_set", None, callback, _P)(record, None)
@@ -262,7 +264,14 @@ class NativeWorker:
     def _call(self, operation, **kwargs):
         self.process.stdin.write(json.dumps([operation, kwargs]) + "\n")
         self.process.stdin.flush()
-        return self._receive()
+        try:
+            return self._receive()
+        except RuntimeError:
+            prompt = kwargs.get("prompt", [])
+            fingerprint = sha256(str(prompt).encode()).hexdigest()
+            print(f"Native worker failed during {operation}, prompt_tokens={len(prompt)}, prompt_sha256={fingerprint}",
+                  file=sys.stderr, flush=True)
+            raise
 
     @property
     def log(self):

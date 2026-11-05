@@ -1,6 +1,8 @@
 """Produce verified, matched-size BF16 restoration controls from pinned weights."""
 
 import argparse
+from contextlib import ExitStack
+import json
 from pathlib import Path
 import random
 import re
@@ -97,11 +99,41 @@ def verify_dequantized(bf16, q8, dequant):
     return count
 
 
+def verify_source_mapping(bf16, model):
+    from gguf import GGUFReader, dequantize
+    from safetensors import safe_open
+    import torch
+
+    index = json.loads((model / "model.safetensors.index.json").read_text(encoding="utf-8"))["weight_map"]
+    checked = {}
+    with ExitStack() as stack:
+        shards = {name: stack.enter_context(safe_open(model / name, framework="pt", device="cpu"))
+                  for name in sorted(set(index.values()))}
+        for tensor in GGUFReader(bf16).tensors:
+            mapping = tensor_mapping(tensor.name)
+            if mapping is None:
+                continue
+            name = mapping[2] + ".weight"
+            view = shards[index[name]].get_slice(name)
+            for start in range(0, len(tensor.data), 2048):
+                region = slice(start, start+2048)
+                original = view[region]
+                restored = dequantize(tensor.data[region], tensor.tensor_type)
+                if original.dtype != torch.bfloat16 or not np.array_equal(original.float().numpy(), restored):
+                    raise ValueError(f"GGUF and original BF16 checkpoint differ at {tensor.name}")
+            checked[tensor.name] = {"parameter": name, "shape": view.get_shape(), "fully_equal": True}
+    return {"gguf_sha256": hash_file(bf16), "verified_matrices": len(checked), "tensors": checked,
+            "original_shard_sha256": {name: hash_file(model / name) for name in shards}}
+
+
 def run(args):
     baseline = inventory(args.bf16)
     q8 = inventory(args.q8)
     if baseline["sha256"] != SOURCE_SHA:
         raise ValueError("source is not the original pinned BF16 conversion")
+    if args.verify_source:
+        save(args.output, verify_source_mapping(args.bf16, args.verify_source))
+        return
     args.directory.mkdir(parents=True, exist_ok=True)
     if args.dequant_only:
         path = args.directory / "q8-dequant-bf16.gguf"
@@ -141,8 +173,9 @@ if __name__ == "__main__":
         parser.add_argument(f"--{key}", type=Path, required=True)
     parser.add_argument("--diagnosis", type=Path)
     parser.add_argument("--dequant-only", action="store_true")
+    parser.add_argument("--verify-source", type=Path)
     parser.add_argument("--budget-mib", type=int, default=320)
     args = parser.parse_args()
-    if not (args.diagnosis or args.dequant_only):
-        parser.error("provide --diagnosis or --dequant-only")
+    if not (args.diagnosis or args.dequant_only or args.verify_source):
+        parser.error("provide --diagnosis, --dequant-only, or --verify-source")
     run(args)

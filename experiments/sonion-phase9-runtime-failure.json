@@ -1,0 +1,19 @@
+{
+  "recorded_at_utc": "2026-11-05T07:14:51.141293+00:00",
+  "arm": "llama-bf16",
+  "stage": "heldout",
+  "attempt": 1,
+  "last_completed_progress_log": 70,
+  "completed_report_written": false,
+  "worker_exit_code": 3221226505,
+  "error": "ggml-cuda.cu:111 CUDA error; pinned worker exited before responding during request",
+  "gguf_sha256": "3d16c70dbda04383c48a09c5fb8ee0b4862676ef401d501c7339e7012736ff49",
+  "concurrent_activity": "CPU-only original GGUF to safetensors mapping verification, CUDA_VISIBLE_DEVICES=-1",
+  "device_after": {
+    "driver": "610.88",
+    "memory_mib": 4345,
+    "temperature_c": 53
+  },
+  "system_event_query": "No Display, nvlddmkm or WHEA event returned for the preceding 15 minutes.",
+  "recovery": "Retry the same frozen evaluator and model in a fresh process after the CPU-only audit completed. Print native ERROR log messages to stderr so a repeated failure retains its CUDA detail."
+}
