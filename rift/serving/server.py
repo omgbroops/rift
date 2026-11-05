@@ -5,8 +5,10 @@ from dataclasses import asdict
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+from pathlib import Path
 from threading import BoundedSemaphore
 from time import perf_counter
+import tomllib
 from urllib.parse import unquote
 
 from transformers import AutoTokenizer
@@ -152,6 +154,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--config", type=Path)
     parser.add_argument("--model", required=True)
     parser.add_argument("--backend", choices=BACKENDS, default="native")
     parser.add_argument("--fallback", choices=("native",))
@@ -159,6 +162,16 @@ def main():
     parser.add_argument("--workspaces", type=int, default=1)
     parser.add_argument("--pending", type=int, default=16)
     parser.add_argument("--port", type=int, default=8091)
+    config_parser = argparse.ArgumentParser(add_help=False)
+    config_parser.add_argument("--config", type=Path)
+    location, _ = config_parser.parse_known_args()
+    if location.config:
+        with location.config.open("rb") as stream:
+            config = tomllib.load(stream).get("serving", {})
+        allowed = {"backend", "fallback", "context", "workspaces", "pending", "port"}
+        if config.keys() - allowed:
+            parser.error("unknown [serving] settings")
+        parser.set_defaults(**config)
     args = parser.parse_args()
     started = perf_counter()
     tokenizer = AutoTokenizer.from_pretrained(args.model, revision=REVISION, local_files_only=True)
