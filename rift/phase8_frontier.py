@@ -60,7 +60,10 @@ def run(args):
             for arm, row in rows.items()}
     finalist = freeze["selected_deployment_finalist"]
     selected = finalist if finalist and rows[finalist]["quality"]["practical_pass"] else None
-    return {"rows": rows, "nondominated": nondominated(axes), "preheldout_finalist": finalist,
+    return {"rows": rows, "nondominated": nondominated(axes),
+            "latency_vs_worst_kl": nondominated({name: (v[0], v[1]) for name, v in axes.items()}),
+            "latency_vs_worst_nll": nondominated({name: (v[0], v[2]) for name, v in axes.items()}),
+            "preheldout_finalist": finalist,
             "passes_independent_gate": selected, "deployment_reference": "pinned original PyTorch BF16"}
 
 
