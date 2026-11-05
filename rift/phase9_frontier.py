@@ -128,6 +128,21 @@ def serial_agreement(reference, candidates):
     return {"matched_serial": matched, "compared": total}
 
 
+def fixed_prefix_agreement(reference, candidates):
+    serial = {(report["seed"], row["input_tokens"]): row["tokens"]
+              for report in reference for row in report.get("fixed", ())
+              if (row["input_tokens"], row["output_tokens"]) in PRIMARY}
+    matched = total = 0
+    for report in candidates:
+        for wave in report.get("waves", ()):
+            for row in wave["rows"]:
+                expected = serial.get((report["seed"], row["input_tokens"]))
+                if expected is not None and isinstance(row.get("tokens"), list):
+                    total += 1
+                    matched += row["tokens"] == expected[:len(row["tokens"])]
+    return {"matched_serial_prefix": matched, "compared": total}
+
+
 def freeze(args):
     if args.output.exists():
         raise FileExistsError("candidate reservations are immutable")
@@ -203,6 +218,9 @@ def evaluate(args):
     reports = {label: timing(args.timing, label) for label in labels}
     request_pairs = {label: pairs(reports["llama-4"], values) for label, values in reports.items() if label != "llama-4"}
     isolation = {label: serial_agreement(reports["graph-1"], reports[label]) for label in ("graph-1", "graph-2", "graph-4")}
+    upstream = {"llama-4": fixed_prefix_agreement(reports["llama-4"], reports["llama-4"])}
+    for name in ("q8", policy["restoration_sustained_control"]):
+        upstream[f"{name}-serving"] = fixed_prefix_agreement(reports[name], reports[f"{name}-serving"])
     axes = {label: (policy["heldout_arms"][label]["primary_request_ms"], row["practical"]["worst_kl"],
                     row["practical"]["worst_nll_delta"], len(row["practical"]["lost_dense_correct"]))
             for label, row in quality.items()}
@@ -214,6 +232,7 @@ def evaluate(args):
                                                 for key in ("graph-2", "graph-4")},
             "serving": {key: value for key, report in reports.items() if (value := waves(report))},
             "full_checkpoint_serial_agreement": isolation,
+            "upstream_fixed_prefix_agreement": upstream,
             "nondominated": nondominated(axes),
             "latency_vs_worst_kl": nondominated({key: (v[0], v[1]) for key, v in axes.items()}),
             "latency_vs_worst_nll": nondominated({key: (v[0], v[2]) for key, v in axes.items()}),
