@@ -10,9 +10,11 @@ Rift implements the workspace engine, batched prototype, numerical probes, and e
 
 ## Evaluation reservation
 
-The frozen manifest reserves 21 cases each for training, calibration, development, and validation, and 120 held-out cases. The final slice contains 16 Qasper, 10 MultiFieldQA, 24 GSM8K, 22 HumanEval, and 48 synthetic cases. LongBench documents are disjoint from the source hashes through Phase VIII and from each other across splits. GSM8K and HumanEval use disjoint examples from their pinned public releases. The synthetic splits use distinct seeds and include multistep ordering, factual QA, code tracing, distant retrieval, instructions, summarization, constrained generation, and an operator handoff. Prompt and reference token IDs can be regenerated and matched against the manifest hashes.
+The revised frozen manifest reserves 21 cases each for training, calibration, development, and validation, and 120 held-out cases. The final slice contains 16 Qasper, 10 MultiFieldQA, 24 GSM8K, 22 HumanEval, and 48 synthetic cases. LongBench documents are disjoint from the source hashes through Phase VIII and from each other across splits. GSM8K and HumanEval use disjoint examples from their pinned public releases. The synthetic splits use distinct seeds and include multistep ordering, factual QA, code tracing, distant retrieval, instructions, summarization, constrained generation, and an operator handoff. Prompt and reference token IDs can be regenerated and matched against the manifest hashes.
 
-HumanEval grades the complete generated implementation against the upstream tests in an isolated WSL/Linux `bwrap` namespace. The grader mounts the read-only system runtime, omits host home and Windows drives, unshares networking, and bounds wall time, CPU, memory, subprocesses, and output. GSM8K grades the final numeric answer separately from forced likelihood on the reference reasoning. Code tracing and executable code generation are reported separately. Public benchmark cases may have appeared in model pretraining. The reservation controls Phase IX selection leakage. [Split manifest](../experiments/sonion-phase9-splits.json), [HumanEval source](https://github.com/openai/human-eval/tree/b9453e8f1865df0a0057a1383767caa400acfbcf), [GSM8K source](https://github.com/openai/grade-school-math/tree/3101c7d5072418e28b9008a6636bde82a006892c)
+The initial native-only development pilot capped GSM8K at 160 generated tokens. All five development answers were truncated, including one immediately after its final `####` marker. Before candidate selection and final evaluation, the revised reservation raised only GSM8K's output cap to 512. Sources, splits, tokenized prompts, forced references, timing requests, and quality thresholds remained identical. All candidates and the original teacher were rerun on development and validation under the revised manifest. The original reservation and pilot outputs are retained separately. The historical Q8 probes cap their diagnostic generation at 48 tokens, so the cap revision leaves those controls unchanged. The final generation cap is 192 for executable HumanEval. Forced reference likelihood covers at most 96 tokens for GSM8K and HumanEval, and 32 for other tasks. These caps limit conclusions about complete long solutions. [Original reservation](../experiments/sonion-phase9-splits.json), [revised reservation](../experiments/sonion-phase9-splits-v2.json), [pilot outputs](../experiments/sonion-phase9-quality)
+
+HumanEval grades the complete generated implementation against the upstream tests in an isolated WSL/Linux `bwrap` namespace. The grader mounts the read-only system runtime, omits host home and Windows drives, unshares networking, and bounds wall time, CPU, memory, subprocesses, and output. GSM8K grades the final numeric answer separately from forced likelihood on the reference reasoning. Code tracing and executable code generation are reported separately. Public benchmark cases may have appeared in model pretraining. The reservation controls Phase IX selection leakage. [Revised split manifest](../experiments/sonion-phase9-splits-v2.json), [HumanEval source](https://github.com/openai/human-eval/tree/b9453e8f1865df0a0057a1383767caa400acfbcf), [GSM8K source](https://github.com/openai/grade-school-math/tree/3101c7d5072418e28b9008a6636bde82a006892c)
 
 The strict gate keeps mean forced KL ≤0.015 and reference NLL increase ≤0.05 on every case and preserves all designated BF16-correct answers. The practical gate keeps mean forced KL ≤0.08 and NLL increase ≤0.25 per case, no more than 0.05 mean F1 loss in either document QA domain, and zero designated correct-answer losses. The grading also records task completion, first-token KL, per-token reference likelihood, first greedy divergence, and p95 case degradation. The old Phase VIII failures are retrospective probes.
 
@@ -78,10 +80,10 @@ Invoke-WebRequest 'https://raw.githubusercontent.com/openai/human-eval/b9453e8f1
 $base = @('--model',$model,'--archive',"$lab/longbench-f72191f.zip")
 $data = @('--gsm8k',"$d/gsm8k-test.jsonl",'--humaneval',"$d/humaneval.jsonl.gz")
 $native = @('--binary-dir',"$vendor/bin",'--cuda-dir',$cuda)
-$quality = @('--directory',"$d/quality",'--references',"$d/references")
+$quality = @('--directory',"$d/quality-v2",'--references',"$d/references-v2")
 $build = @('--binary',"$vendor/bin/llama-quantize.exe",'--bf16',$bf16,'--q8',$q8,'--directory',"$d/models")
 
-& $py -m rift.phase9_data @base @data --token-output "$d/tokens.json.gz"
+& $py -m rift.phase9_data @base @data --token-output "$d/tokens-v2.json.gz"
 & $py -m rift.phase9_parity @base --references "$lab/phase8/references" --output "$d/bf16-parity.json"
 & $py -m rift.phase9_restore @build --dequant-only --output "$d/q8-dequant.json"
 & $py -m rift.phase9_q8 @base @data --mode torch --bf16 $bf16 --q8 $q8 --logits "$d/diagnostic-logits" --output "$d/q8-torch.json.gz"
@@ -121,7 +123,7 @@ foreach ($run in 'a','b') {
     }
     [array]::Reverse($order)
 }
-& $py -m rift.phase9_frontier --quality "$d/quality" --timing "$d/timing" --output "$d/finalists.json"
+& $py -m rift.phase9_frontier --quality "$d/quality-v2" --timing "$d/timing" --output "$d/finalists.json"
 & $py -m rift.phase9_quality @base @data @quality --backend torch --label torch --splits heldout --repeat
 foreach ($arm in 'graph','graph-compensated') {
     & $py -m rift.phase9_quality @base @data @quality --backend $arm --label $arm --splits heldout --reservation "$d/finalists.json"
@@ -147,7 +149,7 @@ if ($policy.graph_finalist -eq 'graph-compensated') {
         & $py -m rift.phase9_benchmark @base @data --backend graph-compensated --label "graph-compensated-serving-$count" --workspaces $count --seed 97154 --repeats 1 --waves-only --output "$d/timing/graph-compensated-serving-$count-b.json"
     }
 }
-& $py -m rift.phase9_frontier --quality "$d/quality" --timing "$d/timing" --reservation "$d/finalists.json" --output "$d/frontier.json"
+& $py -m rift.phase9_frontier --quality "$d/quality-v2" --timing "$d/timing" --reservation "$d/finalists.json" --output "$d/frontier.json"
 & $py -m pytest -q
 ```
 
