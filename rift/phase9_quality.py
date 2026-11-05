@@ -17,7 +17,7 @@ from .phase8_eval_suite import read_gzip, save_gzip
 from .phase8_quality import baseline_path, decision, likelihood
 from .phase8_quantize import hash_file
 from .phase9_code_grade import verify_sandbox
-from .phase9_data import SPLITS, arguments, frozen
+from .phase9_data import MathCase, SPLITS, arguments, frozen
 from .phase9_parity import rows, stock
 from .phase9_q8 import torch_greedy
 from .reuse_experiment import _dispatch
@@ -66,6 +66,8 @@ def authorize_holdout(args, digest):
     policy = json.loads(args.reservation.read_text(encoding="utf-8"))
     if policy["manifest_sha256"] != hash_file(args.manifest):
         raise ValueError("candidate reservation refers to a different held-out dataset")
+    if any(hash_file(Path(name)) != fingerprint for name, fingerprint in policy["evaluation_sources"].items()):
+        raise ValueError("evaluation source differs from the frozen protocol")
     entry = policy["heldout_arms"].get(args.label)
     if not entry or entry["backend"] != args.backend or entry.get("sha256") != digest:
         raise ValueError("candidate is absent from the frozen held-out reservation")
@@ -108,6 +110,11 @@ def run(args):
             if baseline and (baseline["manifest_sha256"] != hash_file(args.manifest)
                              or [r["id"] for r in baseline["rows"]] != [c.case_id for c in group]):
                 raise ValueError("canonical reference contains different cases")
+            if baseline:
+                for case, row in zip(group, baseline["rows"], strict=True):
+                    if isinstance(case, MathCase):
+                        control = row["quality"]["dense"]
+                        control["score"] = case.score(control["answer"])
             result = {"backend": args.backend, "label": args.label, "split": split,
                       "sha256": digest, "manifest_sha256": hash_file(args.manifest), "rows": []}
             repeated = set()

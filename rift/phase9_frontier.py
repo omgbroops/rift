@@ -19,6 +19,7 @@ GRAPH = ("graph", "graph-compensated")
 QUANTIZED = ("q8", "q8-ranked", "q8-family", "q8-layers", "q8-random", "q8-tied-head")
 CONTROLS = ("llama-bf16", "q6")
 GRAPH_SOURCES = (Path("rift/phase8_graph.py"), Path("rift/kernels/decode_attention.py"), Path("rift/serving/engine.py"))
+EVALUATION_SOURCES = (Path("rift/phase9_data.py"), Path("rift/phase9_quality.py"), Path("rift/phase9_code_grade.py"))
 
 
 def timing(directory, label):
@@ -193,6 +194,7 @@ def freeze(args):
         max(row["worst_nll_delta"] for row in entries[name]["selection"].values())))
     return {"frozen_at_utc": datetime.now(timezone.utc).isoformat(), "manifest_sha256": hash_file(args.manifest),
             "graph_sources": {p.as_posix(): hash_file(p) for p in GRAPH_SOURCES},
+            "evaluation_sources": {p.as_posix(): hash_file(p) for p in EVALUATION_SOURCES},
             "selection_splits": ["development", "validation"], "quality_hashes": quality_hashes,
             "heldout_arms": entries, "graph_finalist": fastest(GRAPH), "quantized_finalist": fastest(QUANTIZED),
             "restoration_sustained_control": closest_restoration,

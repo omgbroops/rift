@@ -26,6 +26,9 @@ def test_gsm8k_requires_the_final_number():
     case = MathCase("gsm8k/test/3", "reasoning", "How many?", "1000", "#### 1000", 160)
     assert case.score("The sum is 1000.\n#### 1,000")["exact_match"]
     assert not case.score("The first count is 1000.\n#### 999")["exact_match"]
+    trailing = case.score("#### 1,000\nThat is the required count.")
+    assert trailing["exact_match"] and trailing["completed"]
+    assert not trailing["final_line_format"]
 
 
 def test_random_restoration_matches_ranked_bytes():

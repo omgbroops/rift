@@ -39,7 +39,12 @@ class MathCase(Phase2Workload):
         lines = output.strip().splitlines()
         candidate = lines[-1].replace(",", "") if lines else ""
         answer = re.search(r"(?:####\s*|^)(-?\d+(?:\.\d+)?)[.!]?$", candidate.strip())
-        return {"exact_match": bool(answer and answer[1] == self.expected), "completed": bool(answer)}
+        marked = re.findall(r"####\s*(-?\d+(?:\.\d+)?)", output.replace(",", ""))
+        number = answer[1] if answer else None
+        if marked:
+            number = marked[-1]
+        return {"exact_match": number == self.expected, "completed": number is not None,
+                "final_line_format": bool(answer)}
 
 
 @dataclass(frozen=True)
