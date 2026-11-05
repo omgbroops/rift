@@ -98,8 +98,8 @@ class ModelDraft:
         return result, distributions if self.temperature is not None else None
 
     def commit(self, prefix_length):
-        if self.cache is not None and self.cache.get_seq_length() > prefix_length:
-            self.cache.crop(prefix_length)
+        if self.cache is not None:
+            crop_to(self.cache, prefix_length)
 
 
 @dataclass
@@ -116,6 +116,13 @@ class DecodeTrace:
 
 def cache_bytes(cache):
     return sum(layer.keys.nbytes + layer.values.nbytes for layer in cache.layers)
+
+
+def crop_to(cache, length):
+    # Transformers DynamicCache.crop takes a negative count to remove.
+    remove = length - cache.get_seq_length()
+    if remove < 0:
+        cache.crop(remove)
 
 
 def native_generate(model, prompt, prefill, limit):
@@ -192,7 +199,7 @@ def generate(model, prompt, prefill, limit, *, drafter=None, proposal_length=0, 
         trace.prefix_lengths.append(accepted)
         started = perf_counter()
         if accepted < len(proposed):
-            cache.crop(prefix + accepted)
+            crop_to(cache, prefix + accepted)
         if drafter is not None:
             drafter.commit(prefix + accepted)
         trace.rollback_ms += (perf_counter() - started) * 1000
@@ -204,9 +211,7 @@ def generate(model, prompt, prefill, limit, *, drafter=None, proposal_length=0, 
                 break
     sync()
     ended = perf_counter()
-    logical_cache_tokens = prompt_length + len(generated) - 1
-    if cache.get_seq_length() > logical_cache_tokens:
-        cache.crop(logical_cache_tokens)
+    crop_to(cache, prompt_length + len(generated) - 1)
     return {"tokens": generated, "prefill_ms": prefill_ms, "ttft_ms": (first_time - begin) * 1000,
             "request_ms": (ended - begin) * 1000, "decode_ms": (ended - first_time) * 1000,
             "cache_bytes": cache_bytes(cache), "cache_tokens": cache.get_seq_length(),

@@ -9,7 +9,7 @@ except ModuleNotFoundError as exc:
         raise
     raise unittest.SkipTest("requires torch") from exc
 
-from rift.speculative import PromptLookup, generate, greedy_commit, sampled_commit
+from rift.speculative import PromptLookup, crop_to, generate, greedy_commit, sampled_commit
 
 
 class Cache:
@@ -19,8 +19,10 @@ class Cache:
     def get_seq_length(self):
         return self.layers[0].keys.numel()
 
-    def crop(self, length):
-        self.layers[0].keys = self.layers[0].keys[:length]
+    def crop(self, remove):
+        if remove >= 0:
+            raise ValueError("expected a negative removal count")
+        self.layers[0].keys = self.layers[0].keys[:remove]
         self.layers[0].values = self.layers[0].keys
 
 
@@ -41,6 +43,18 @@ class DeterministicModel:
 
 
 class SpeculationTests(unittest.TestCase):
+    @unittest.skipUnless(find_spec("transformers"), "requires Transformers")
+    def test_native_dynamic_cache_rollback_removes_only_uncommitted_suffix(self):
+        from transformers import DynamicCache
+
+        cache = DynamicCache()
+        keys = torch.arange(12).reshape(1, 1, 6, 2)
+        cache.update(keys, keys, 0)
+        crop_to(cache, 4)
+        crop_to(cache, 4)
+        self.assertEqual(cache.get_seq_length(), 4)
+        torch.testing.assert_close(cache.layers[0].keys, keys[..., :4, :])
+
     def test_parallel_verification_and_rollback_match_deterministic_greedy(self):
         class AlternatingDraft:
             def propose(self, history, count):
