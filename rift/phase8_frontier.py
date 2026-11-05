@@ -30,7 +30,7 @@ def merge_timings(paths):
     for run in runs:
         for row in run["rows"]:
             shapes.setdefault(row["id"], []).extend(row["trials"])
-    metrics = ("prefill_ms", "ttft_ms", "decode_tok_s", "request_ms", "request_tok_s",
+    metrics = ("prefill_ms", "prefill_tok_s", "ttft_ms", "decode_tok_s", "request_ms", "request_tok_s",
                "peak_bytes", "peak_reserved_bytes", "cache_bytes")
     medians = {shape: {metric: median(values) for metric in metrics if
                        (values := [row[metric] for row in trials if row.get(metric) is not None])}
