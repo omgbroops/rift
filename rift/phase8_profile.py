@@ -106,10 +106,34 @@ def profile(model, ids):
             "median_step_wall_ms": median(r["wall_ms"] / r["steps"] for r in wall)}
 
 
+def dispatch_compare(model, tokenizer, lengths):
+    profiles = {}
+    for index, length in enumerate(lengths):
+        ids = request_ids(tokenizer, length).cuda()
+        modes = ("default", "cudnn") if index % 2 == 0 else ("cudnn", "default")
+        profiles[length] = {}
+        for mode in modes:
+            with _dispatch("dense", SimpleNamespace(sdpa_mode=mode)):
+                cold = batch(model, ids, 32)
+                warm = [batch(model, ids, 32) for _ in range(3)]
+                first = prefill(model, ids)
+                token = first.logits[:, -1].argmax(-1, keepdim=True)
+                with torch.profiler.profile(activities=[torch.profiler.ProfilerActivity.CPU]) as trace:
+                    step(model, token, first.past_key_values)
+            kernels = {item.key: item.count for item in trace.key_averages() if "attention" in item.key}
+            profiles[length][mode] = {"first_32_steps": cold, "warm": warm, "framework_attention_calls": kernels}
+            print(length, mode, round(cold["wall_ms"] / 32, 2), round(median(r["wall_ms"] for r in warm) / 32, 2),
+                  flush=True)
+    return {"flash_attention_built": torch.backends.cuda.is_flash_attention_available(), "profiles": profiles}
+
+
 @torch.inference_mode()
 def run(args):
     model = load_model(args.model)
     tokenizer = AutoTokenizer.from_pretrained(args.model, local_files_only=True)
+    if args.dispatch_ablation:
+        with install_ffn(model):
+            return {"provenance": provenance(args.model), **dispatch_compare(model, tokenizer, args.lengths)}
     results = {}
     with install_ffn(model), _dispatch("dense", SimpleNamespace(sdpa_mode="cudnn")):
         for length in args.lengths:
@@ -123,5 +147,6 @@ if __name__ == "__main__":
     parser.add_argument("--model", required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--lengths", nargs="+", type=int, default=(512, 4096, 8192))
+    parser.add_argument("--dispatch-ablation", action="store_true")
     args = parser.parse_args()
     save(args.output, run(args))

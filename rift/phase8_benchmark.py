@@ -78,6 +78,7 @@ def measured(request, shapes, repeats, seed):
     cold = None
     trial_order = []
     warmup = {}
+    warmup_ms = None
     for shape in shapes:
         _, prompt, cap, stop = shape
         key = tuple(prompt), stop
@@ -87,7 +88,10 @@ def measured(request, shapes, repeats, seed):
         choices = list(warmup.values()) if repetition < 0 else order
         rng.shuffle(choices)
         trial_order.append([item[0] for item in choices])
+        started = perf_counter()
         for name, prompt, cap, stop in choices:
+            if repetition < 0:
+                print("warmup", name, flush=True)
             row = request(prompt, cap, stop=stop)
             actual = len(row["tokens"])
             if not stop and actual != cap:
@@ -102,7 +106,10 @@ def measured(request, shapes, repeats, seed):
             if repetition >= 0:
                 results[name]["trials"].append(row)
                 print(name, repetition, round(row["request_ms"], 1), flush=True)
-    return {"first_request": cold, "order_warmup_then_trials": trial_order, "rows": list(results.values())}
+        if repetition < 0:
+            warmup_ms = (perf_counter() - started) * 1000
+    return {"first_request": cold, "warmup_ms": warmup_ms,
+            "order_warmup_then_trials": trial_order, "rows": list(results.values())}
 
 
 @torch.inference_mode()
