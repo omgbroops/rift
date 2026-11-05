@@ -101,6 +101,7 @@ $build = @('--binary',"$vendor/bin/llama-quantize.exe",'--bf16',$bf16,'--q8',$q8
 & $py -m rift.phase9_q8 @base @data --mode torch --bf16 $bf16 --q8 $q8 --logits "$d/diagnostic-logits" --output "$d/q8-torch.json.gz"
 & $py -m rift.phase9_q8 @base @data @native --mode native --bf16 $bf16 --q8 $q8 --dequant "$d/models/q8-dequant-bf16.gguf" --logits "$d/diagnostic-logits" --output "$d/q8-native.json.gz"
 & $py -m rift.phase9_restore @build --diagnosis "$d/q8-torch.json.gz" --output "$d/q8-restorations.json"
+& $py -m rift.phase9_q8 @base @data @native --mode native --bf16 $bf16 --q8 $q8 --logits "$d/diagnostic-logits" --restorations "$d/q8-restorations.json" --models-directory "$d/models" --output "$d/q8-restoration-diagnosis.json.gz"
 
 & $py -m rift.phase9_batch_probe @base @data --slots 2 4 8 --repeats 2 --output "$d/batched-probe.json"
 & $py -m rift.phase9_benchmark @base @data --backend native --label native --quick --repeats 1 --output "$d/timing/native-a.json"
@@ -116,6 +117,7 @@ foreach ($run in 'a','b') {
         & $py -m rift.phase9_benchmark @base @data @native @extra --label $arm --seed $seed --repeats 1 --output "$d/timing/$arm-$run.json"
     }
     & $py -m rift.phase9_benchmark @base @data --backend graph-compensated --label graph-compensated --seed $seed --repeats 1 --fixed-only --output "$d/timing/graph-compensated-$run.json"
+    & $py -m rift.phase9_benchmark @base @data --backend graph-isolated --label graph-isolated --seed $seed --repeats 1 --fixed-only --output "$d/timing/graph-isolated-$run.json"
 }
 & $py -m rift.phase9_benchmark @base @data --backend graph --workspaces 4 --label graph-4 --seed 97154 --repeats 1 --waves-only --output "$d/timing/graph-4-a.json"
 
