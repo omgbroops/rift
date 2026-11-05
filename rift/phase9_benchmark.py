@@ -228,7 +228,7 @@ def run(args):
     if args.backend == "graph-isolated":
         from .phase8_graph import StaticDecoder
 
-        with install_ffn(model), _dispatch("dense", SimpleNamespace(sdpa_mode="cudnn")):
+        with torch.inference_mode(), install_ffn(model), _dispatch("dense", SimpleNamespace(sdpa_mode="cudnn")):
             started = perf_counter()
             decoder = StaticDecoder(model, args.context)
             torch.cuda.synchronize()
