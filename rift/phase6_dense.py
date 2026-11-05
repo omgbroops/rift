@@ -156,7 +156,8 @@ def quality_summary(rows, baseline, limits):
             "mean_nll_delta": mean(v["nll_delta"] for _, _, v in cases),
             "worst_nll_delta": max(v["nll_delta"] for _, _, v in cases),
             "maximum_absolute_nll_delta": max(abs(v["nll_delta"]) for _, _, v in cases),
-            "worst_hidden_nmse": max(v["last_hidden_nmse"] for _, _, v in cases),
+            "worst_hidden_nmse": max((v["last_hidden_nmse"] for _, _, v in cases if "last_hidden_nmse" in v),
+                                     default=None),
             "changed_greedy": [key for key, base, value in cases if base["answer"] != value["answer"]],
             "lost_dense_correct": lost, "over_budget": over,
         }
