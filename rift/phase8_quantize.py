@@ -33,8 +33,8 @@ def inventory(path):
             "formats": dict(Counter(r["type"] for r in rows.values())), "tensors": rows}
 
 
-def quantize(binary, source, output, fmt, *, imatrix=None, overrides=None, threads=8):
-    flags = []
+def quantize(binary, source, output, fmt, *, imatrix=None, overrides=None, threads=8, extra_flags=()):
+    flags = list(extra_flags)
     if imatrix is not None:
         flags += ["--imatrix", str(imatrix)]
     if overrides is not None:
