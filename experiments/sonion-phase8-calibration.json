@@ -1,0 +1,24 @@
+{
+  "source_sha256": "3d16c70dbda04383c48a09c5fb8ee0b4862676ef401d501c7339e7012736ff49",
+  "splits_sha256": "cb5cc27b41d92729c3d602565021e4f03491114b56a03e182ed83d2a3987a2a6",
+  "calibration_sha256": "b2fe71a64e5c38edc5cd4bc555f6f8fda90dc39e44f37beaa735f6f2dedfd057",
+  "imatrix_sha256": "53a9c0965d3248d997e4701f4dbd43369d777c4d0516fb47e32b371fb04b1bc2",
+  "bytes": 6794400,
+  "elapsed_seconds": 36.0585622,
+  "flags": [
+    "-ngl",
+    "99",
+    "-c",
+    "512",
+    "-b",
+    "512",
+    "-ub",
+    "512",
+    "-t",
+    "8",
+    "--chunks",
+    "40"
+  ],
+  "processed_tokens": 20480,
+  "log": "0.01.111.357 W load: control-looking token: 128247 '</s>' was not control-type; this is probably a bug in the model. its type will be overridden\r\n0.09.442.329 I cmn          init: llama threadpool init, n_threads = 8\r\n0.09.443.070 I \r\n0.09.445.152 I system_info: n_threads = 8 (n_threads_batch = 8) / 16 | CUDA : ARCHS = 750,800,860,890,900,1200,1210 | USE_GRAPHS = 1 | FA_QUANTS = q4_0-q4_0,q8_0-q8_0,f16-f16,bf16-bf16 | BLACKWELL_NATIVE_FP4 = 1 | CPU : SSE3 = 1 | SSSE3 = 1 | AVX = 1 | AVX2 = 1 | F16C = 1 | FMA = 1 | BMI2 = 1 | AVX512 = 1 | AVX512_VBMI = 1 | AVX512_VNNI = 1 | AVX512_BF16 = 1 | LLAMAFILE = 1 | OPENMP = 1 | REPACK = 1 | \r\n0.09.445.321 I compute_imatrix: tokenizing the input ..\r\n0.09.509.007 I compute_imatrix: tokenization took 63.682 ms\r\n0.09.509.669 I compute_imatrix: computing over 40 chunks, n_ctx=512, batch_size=512, n_seq=1\r\n0.57 minutes\r\n[1]1.8144,[2]1.9061,[3]2.2930,[4]3.1166,[5]2.7438,[6]2.6560,[7]3.0128,[8]3.0631,[9]3.2312,\r\n[10]3.4082,[11]3.4320,[12]4.0225,[13]4.3532,[14]4.7481,[15]5.0570,[16]5.3898,[17]5.5745,[18]5.6980,[19]5.8063,\r\n[20]6.0516,[21]6.1661,[22]6.2774,[23]6.5134,[24]6.4470,[25]6.4853,[26]6.3952,[27]6.4633,[28]6.5580,[29]6.6577,\r\n[30]6.7605,[31]6.8772,[32]7.2609,[33]7.2364,[34]7.0519,[35]6.9423,[36]6.8231,[37]6.7804,[38]6.7907,[39]6.7864,\r\n[40]6.7068,\r\nFinal estimate: PPL = 6.7068 +/- 0.18950\r\n\r\n\r\n0.10.367.729 I compute_imatrix: 0.86 seconds per pass - ETA \r\n"
+}
