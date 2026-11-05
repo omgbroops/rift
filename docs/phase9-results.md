@@ -72,6 +72,27 @@ Fixed work uses exact matched input token IDs, greedy selection, fresh K/V state
 
 Fresh-process arms use counterbalanced order and paired seeds for prompt ordering. Fixed-work ratios use a paired bootstrap over shape and trial. Serving ratios pair waves by input order, transport, client count, and trial. The two launch pairs give coarse intervals. CUDA allocator peaks and total device memory are reported separately. Sampled total device memory on Windows includes unrelated desktop allocations. [Benchmark harness](../rift/phase9_benchmark.py), [raw timings](../experiments/sonion-phase9-timing)
 
+## Frozen development and validation decision
+
+Selection combined 21 development and 21 validation cases. The rule prefers strict-eligible arms, then practical-eligible arms, then the lowest median request latency on the four primary shapes. Both graph arms passed the practical gate and retained all designated correct answers. Each failed the strict NLL limit on one code-tracing example per split. Compensation improved the two old outliers but did not remove the new strict failures. Neither graph's first-token forced KL was nonzero on these new code cases. The NLL increase appeared on the second forced digit. The ordinary graph had the lower primary latency and became the frozen graph candidate. [Frozen reservation](../experiments/sonion-phase9-finalists.json), [per-case selection data](../experiments/sonion-phase9-quality-v2)
+
+| Arm | Practical numerical breaches / 42 | Designated answer losses | Worst forced KL | Worst NLL increase | Primary decode tok/s | Added stored BF16 weight |
+|---|---:|---:|---:|---:|---:|---:|
+| Rift graph | 0 | 0 | 0.00108 | +0.0619 | 54.9 | 0 |
+| Compensated graph | 0 | 0 | 0.00092 | +0.0624 | 54.6 | 0 |
+| llama.cpp BF16 | 3 | 0 | 0.1110 | +0.3148 | 56.5 | — |
+| Q8_0 | 2 | 0 | 0.2963 | +0.7113 | 97.0 | 0 |
+| Ranked restoration | 2 | 0 | 0.1632 | +0.7396 | 95.6 | 28.125 MiB |
+| Same-size seeded alternative | 2 | 0 | 0.1864 | +0.5541 | 93.2 | 28.125 MiB |
+| Attention output family | 2 | 0 | 0.1331 | +0.4462 | 92.8 | 135.000 MiB |
+| Four whole layers | 2 | 0 | 0.1158 | +0.5413 | 89.7 | 275.625 MiB |
+| Tied embedding and head | 2 | 0 | 0.3961 | +1.1510 | 86.5 | 278.203 MiB |
+| Q6_K | 4 | 0 | 0.3677 | +0.2945 | 116.7 | — |
+
+Decode rates are medians across all eight primary-shape measurements in two fresh processes. They include the selected backend's sampling and host behavior. Restoration sizes are additions relative to standard Q8_0, with one model resident at a time. None of the quantized arms met the selection gates. The attention-output family reduced development/validation worst NLL increase by approximately 37% while retaining about 96% of Q8_0's primary decode rate. It remained numerically ineligible. It was frozen as the sustained diagnostic control. The 14-tensor weight-only ranking produced a worse worst-case NLL result than the identically sized random allocation. Restoring the tied head also worsened both extremes. These controls give no support for fitting a large learned correction from the weight-only objective. No correction parameters were trained or added to serving.
+
+The scheduler rule requires exact batch-one output agreement, at least 5% more direct throughput at four arrivals, and no more than 10% additional p95 latency over serialization. The frozen counts were 90/90 matching comparisons for one workspace, 90/90 for two, and 45/45 for four. Four workspaces won the selection block. This measures active request capacity over shared read-only model weights. It does not validate the separate batched prototype. All ten candidate and control arms remain reserved for final quality measurement, including the ineligible quantized arms. The final dataset and evaluator sources were frozen before any candidate held-out run.
+
 ## Reproduction
 
 Use the Phase VIII Sonion environment and exact weight files. HumanEval scoring additionally needs Ubuntu WSL with `python3`, `bwrap`, and `timeout`. The loopback benchmark uses `psutil` for the pinned server's CPU utilization. Run from the repository root. These commands write experiment outputs to a separate Phase IX directory. [Pinned Phase VIII environment and weight preparation](phase8-results.md#reproduction)
