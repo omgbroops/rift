@@ -26,6 +26,8 @@ Phase VII tests native Blackwell FP8, MXFP8, and NVFP4 inference, plus single-fo
 
 Phase VIII adds opt-in BF16 graph decoding and compares same-source GGUF presets and mixed precision. The graph reached parity with pinned llama.cpp BF16 and passed the practical gate on 48 held-out cases. The quantized arms were faster and exceeded the predefined quality limits. [Phase VIII results and reproduction](docs/phase8-results.md)
 
+Phase IX adds bounded BF16 serving with isolated CUDA graph workspaces, request cancellation, and loopback token streaming. It compares concurrent execution against pinned llama.cpp and tests Q8_0 weight reconstruction and selective BF16 restoration on an expanded evaluation. [Phase IX results and reproduction](docs/phase9-results.md)
+
 ## Run on Sonion
 
 Use a copy of the repository on Sonion with the installed Ollama model and Python 3.11 or newer.
