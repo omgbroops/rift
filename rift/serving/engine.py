@@ -276,10 +276,10 @@ class RiftEngine:
                     sync += sync_delta
         waiting = perf_counter()
         stream.synchronize()
-        end = perf_counter()
-        sync += end - waiting
+        sync += perf_counter() - waiting
         if handle._cancellation.is_set() and reason != "eos":
             reason = "cancelled"
+        end = perf_counter()
         cancelled = (end - handle.cancelled_at) * 1000 if reason == "cancelled" and handle.cancelled_at else None
         return Response(request.id, tuple(tokens), reason, self.backend, index, (start-handle.submitted)*1000,
                         prefill_ms, (first-handle.submitted)*1000 if first is not None else None,
