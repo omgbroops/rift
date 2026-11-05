@@ -82,7 +82,8 @@ class SpeculationTests(unittest.TestCase):
 
 
 @unittest.skipUnless(torch.cuda.is_available() and torch.cuda.get_device_capability() == (12, 0)
-                     and find_spec("triton"), "requires SM120 CUDA and Triton")
+                     and find_spec("triton") and hasattr(torch, "float4_e2m1fn_x2")
+                     and hasattr(torch, "float8_e8m0fnu"), "requires SM120 and native low-precision CUDA support")
 class NativePrecisionTests(unittest.TestCase):
     @torch.inference_mode()
     def test_fp8_and_block_scaled_native_gemms_with_ragged_rows(self):

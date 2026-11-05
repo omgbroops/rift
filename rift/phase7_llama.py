@@ -26,7 +26,8 @@ def server(binary, gguf, cache_type):
     base = f"http://127.0.0.1:{port}"
     version = subprocess.run([str(binary), "--version"], capture_output=True, text=True, check=True)
     command = [str(binary), "-m", str(gguf), "--host", "127.0.0.1", "--port", str(port), "-ngl", "99",
-               "-c", "16384", "-np", "1", "-fa", "on", "-ctk", cache_type, "-ctv", cache_type]
+               "-c", "16384", "-np", "1", "-fa", "on", "-ctk", cache_type, "-ctv", cache_type,
+               "--no-cache-prompt"]
     with TemporaryDirectory() as tmp:
         path = Path(tmp) / "llama.log"
         with path.open("w", encoding="utf-8") as log:
@@ -62,6 +63,7 @@ def completion(base, ids, limit, *, stop, streaming):
         return read(base, "/completion", payload)
     start = perf_counter()
     first = None
+    final = None
     chunks, generated = [], []
     with http(base, "/completion", payload) as response:
         for line in response:
@@ -69,15 +71,16 @@ def completion(base, ids, limit, *, stop, streaming):
                 continue
             row = json.loads(line[6:])
             if row.get("stop"):
+                final = row
                 break
-            if first is None:
+            if first is None and (row.get("tokens") or row.get("content")):
                 first = perf_counter()
             chunks.append(row.get("content", ""))
             generated.extend(row.get("tokens", []))
-    if first is None or not row.get("stop"):
+    if first is None or final is None:
         raise RuntimeError("llama.cpp returned an incomplete response")
     return {"wall_ms": (perf_counter() - start) * 1000, "ttft_ms": (first - start) * 1000,
-            "text": "".join(chunks), "tokens": generated, "final": row}
+            "text": "".join(chunks), "tokens": generated, "final": final}
 
 
 def run(args):
