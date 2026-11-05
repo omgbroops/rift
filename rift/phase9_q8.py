@@ -2,6 +2,7 @@
 
 import argparse
 from contextlib import contextmanager
+import json
 from pathlib import Path
 from statistics import mean
 from types import SimpleNamespace
@@ -242,7 +243,18 @@ def native_probe(args):
     group = old + dev
     result = {"arms": {}, "retrospective_ids": [case.case_id for case in old], "known_failures": list(FAILURES)}
     captured = {}
-    for arm, model_path in (("gguf_bf16", args.bf16), ("gguf_q8", args.q8), ("gguf_dequant_bf16", args.dequant)):
+    arms = [("gguf_bf16", args.bf16), ("gguf_q8", args.q8), ("gguf_dequant_bf16", args.dequant)]
+    if args.restorations:
+        built = json.loads(args.restorations.read_text(encoding="utf-8"))
+        if built["q8_sha256"] != hash_file(args.q8):
+            raise ValueError("restoration report uses different Q8 weights")
+        for name, metadata in built["models"].items():
+            path = args.models_directory / f"{name}.gguf"
+            if hash_file(path) != metadata["sha256"]:
+                raise ValueError(f"restored payload differs for {name}")
+            arms.append((name, path))
+        result["restoration_report_sha256"] = hash_file(args.restorations)
+    for arm, model_path in arms:
         if not model_path:
             continue
         captured[arm] = {}
@@ -281,8 +293,10 @@ if __name__ == "__main__":
     parser.add_argument("--mode", choices=("torch", "native"), required=True)
     for key in ("bf16", "q8", "logits", "output"):
         parser.add_argument(f"--{key}", type=Path, required=True)
-    for key in ("dequant", "binary-dir", "cuda-dir"):
+    for key in ("dequant", "binary-dir", "cuda-dir", "restorations", "models-directory"):
         parser.add_argument(f"--{key}", type=Path)
     args = parser.parse_args()
+    if args.restorations and (args.mode != "native" or not args.models_directory):
+        parser.error("restorations require native mode and --models-directory")
     args.logits.mkdir(parents=True, exist_ok=True)
     save_gzip(args.output, (torch_probe if args.mode == "torch" else native_probe)(args))
