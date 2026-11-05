@@ -11,14 +11,14 @@ from types import SimpleNamespace
 import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
-from .ffn_runtime import install_ffn
+from .ffn_runtime import install_ffn, prefill_ffn
 from .mixed_precision import MixedPlan
 from .phase2_experiment import _paired_estimate
 from .phase5_analysis import domain, load_model, provenance
 from .phase6_dense import save
-from .phase7_quant import prefill, precision_for
+from .phase7_quant import BASE, prefill, precision_for
 from .phase7_workloads import SEED, SHAPES, arguments, frozen_workloads, request_ids
-from .reuse_experiment import _dispatch, _tokenize
+from .reuse_experiment import _dispatch, _timed_prefill, _tokenize
 from .speculative import ModelDraft, PromptLookup, generate, native_generate
 
 
@@ -141,6 +141,30 @@ def validation(model, tokenizer, group, methods, draft):
     return rows
 
 
+def native_reference_audit(model, tokenizer):
+    """Compare the Phase VI fixed-token loop and the Phase VII device-argmax loop."""
+    rows = []
+    rng = random.Random(SEED)
+    for size in (512, 4096, 8192):
+        ids = request_ids(tokenizer, size).cuda()
+        forced = ids[:, :8].contiguous().split(1, dim=1)
+        order = ["fixed_phase6", "greedy_phase7"]
+        trials = []
+        for step in range(-1, 3):
+            rng.shuffle(order)
+            row = {}
+            for mode in order:
+                if mode == "fixed_phase6":
+                    with prefill_ffn(BASE):
+                        row[mode] = _timed_prefill(model, ids, None, measure_first_token=True, fixed_continuation=forced)
+                else:
+                    row[mode] = request(model, ids, 9)
+            if step >= 0:
+                trials.append(row)
+        rows.append({"input_tokens": size, "trials": trials})
+    return rows
+
+
 @torch.inference_mode()
 def run(args):
     tokenizer, groups = frozen_workloads(args)
@@ -149,6 +173,9 @@ def run(args):
     cases = [(f"request-{n}-{k}", request_ids(tokenizer, n).cuda(), k) for n, k in SHAPES]
     cases += [(f"sustained-512-{k}", request_ids(tokenizer, 512).cuda(), k) for k in (32, 256, 512)]
     with install_ffn(model), _dispatch("dense", SimpleNamespace(sdpa_mode="cudnn")):
+        if args.reference_audit:
+            report["reference_audit"] = native_reference_audit(model, tokenizer)
+            return report
         if args.quant_development:
             dev = json.loads(args.quant_development.read_text(encoding="utf-8"))
             heldout = json.loads(args.quant_heldout.read_text(encoding="utf-8"))
@@ -201,10 +228,11 @@ if __name__ == "__main__":
     parser.add_argument("--draft")
     parser.add_argument("--quant-development", type=Path)
     parser.add_argument("--quant-heldout", type=Path)
+    parser.add_argument("--reference-audit", action="store_true")
     parser.add_argument("--repeats", type=int, default=2)
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
-    if not args.draft and not (args.quant_development and args.quant_heldout):
-        parser.error("supply the pinned draft or both quantization reports")
+    if not (args.draft or args.reference_audit or (args.quant_development and args.quant_heldout)):
+        parser.error("supply the pinned draft, both quantization reports, or --reference-audit")
     save(args.output, run(args))
     args.output.with_suffix(".partial.json").unlink(missing_ok=True)
