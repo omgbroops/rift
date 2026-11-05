@@ -25,7 +25,7 @@ def gpu_memory_mib():
 
 
 @contextmanager
-def server(binary, gguf, cache_type, *, audit=False):
+def server(binary, gguf, cache_type, *, audit=False, extra_flags=()):
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
@@ -34,6 +34,7 @@ def server(binary, gguf, cache_type, *, audit=False):
     command = [str(binary), "-m", str(gguf), "--host", "127.0.0.1", "--port", str(port), "-ngl", "99",
                "-c", "16384", "-np", "1", "-fa", "on", "-ctk", cache_type, "-ctv", cache_type,
                "--no-cache-prompt"]
+    command += extra_flags
     if audit:
         command += ["--log-verbosity", "5"]
         start_memory = gpu_memory_mib()
