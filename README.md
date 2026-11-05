@@ -24,6 +24,8 @@ Phase VI fuses full-width gate and up projections with SwiGLU, benchmarks CUDA G
 
 Phase VII tests native Blackwell FP8, MXFP8, and NVFP4 inference, plus single-forward verification for model and prompt-lookup drafting. It separates prefill, decode, and fixed-work requests and compares against standalone CUDA serving controls. [Phase VII results and reproduction](docs/phase7-results.md)
 
+Phase VIII adds opt-in BF16 graph decoding and compares same-source GGUF presets and mixed precision. The graph reached parity with pinned llama.cpp BF16 and passed the practical gate on 48 held-out cases. The quantized arms were faster and exceeded the predefined quality limits. [Phase VIII results and reproduction](docs/phase8-results.md)
+
 ## Run on Sonion
 
 Use a copy of the repository on Sonion with the installed Ollama model and Python 3.11 or newer.
