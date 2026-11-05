@@ -154,7 +154,14 @@ def run(args):
             heldout = json.loads(args.quant_heldout.read_text(encoding="utf-8"))
             peaks = {name: torch.tensor(v, device="cuda") for name, v in dev["calibration"]["peaks"].items()}
             report["mixed"] = {}
-            for name in heldout["arms"]:
+            # Carry forward the fastest prefill control in each format family.
+            groups = ([name for name in heldout["arms"] if "fp8" in name],
+                      [name for name in heldout["arms"] if name.startswith("nvfp4")])
+            names = [max(family, key=lambda n: heldout["arms"][n]["prefill_speedup"]["median"])
+                     for family in groups if family]
+            if heldout["selected"] != "dense" and heldout["selected"] not in names:
+                names.append(heldout["selected"])
+            for name in names:
                 plan = MixedPlan(model, lambda key: precision_for(name, key), peaks)
                 selected_cases = cases if name != "nvfp4_full" else cases[:len(SHAPES)]
                 rows = counterbalance(model, selected_cases, ("dense", name), plans={name: plan}, repeats=args.repeats)
