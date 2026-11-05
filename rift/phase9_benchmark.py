@@ -189,6 +189,7 @@ def run(args):
         if not args.waves_only:
             with NativeWorker(args.binary_dir, args.gguf, cuda_dir=args.cuda_dir, context=args.context) as engine:
                 report["setup_ms"] = engine.setup_ms
+                report["device_ready"] = device_state()
 
                 def fixed(ids, cap):
                     row = engine.request(ids, cap, stop=False)
@@ -196,6 +197,8 @@ def run(args):
                             "wall_ms": row["request_ms"], "decode_tok_s": 1000 * (cap-1) / row["decode_ms"]}
 
                 fixed_runs(args, fixed, report, all_shapes)
+                report["device_loaded_after_fixed"] = device_state()
+                report["native_device_buffers"] = [line.strip() for line in engine.log if "buffer size" in line]
         if not args.fixed_only:
             flags = ("-t", "8", "-tb", "8", "-c", str(args.context * args.workspaces), "-np", str(args.workspaces))
             with llama_server(args.binary_dir / "llama-server.exe", args.gguf, "bf16", audit=True, extra_flags=flags) as (base, info):
@@ -212,6 +215,7 @@ def run(args):
                 waves(args, mixed, {"json": lambda ids, cap: llama_http(base, ids, cap, stream=False),
                                     "stream": lambda ids, cap: llama_http(base, ids, cap, stream=True)},
                       report, server_cpu=server_cpu)
+                report["device_loaded_after_waves"] = device_state()
         report["device_after"] = device_state()
         return report
     started = perf_counter()
@@ -222,7 +226,13 @@ def run(args):
         report["workspace_setup"] = engine.setup
         report["device_ready"] = device_state()
         if not args.waves_only:
-            fixed_runs(args, lambda ids, cap: direct(engine, ids, cap, fixed=True), report, all_shapes)
+            def fixed(ids, cap):
+                torch.cuda.reset_peak_memory_stats()
+                row = direct(engine, ids, cap, fixed=True)
+                return {**row, "peak_allocated_bytes": torch.cuda.max_memory_allocated(),
+                        "peak_reserved_bytes": torch.cuda.max_memory_reserved()}
+
+            fixed_runs(args, fixed, report, all_shapes)
         if not args.fixed_only:
             with LocalServer(0, engine, tokenizer) as server:
                 worker = Thread(target=server.serve_forever)

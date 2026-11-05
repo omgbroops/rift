@@ -63,15 +63,47 @@ def waves(runs):
     for (clients, transport), group in values.items():
         samples = [row for wave in group for row in wave["rows"]]
         queues = [row["queue_ms"] for row in samples if "queue_ms" in row]
-        ttft = [value for row in samples if (value := row.get("client_ttft_ms") or row.get("ttft_ms")) is not None]
+        engine_ttft = [row["ttft_ms"] for row in samples if row.get("ttft_ms") is not None]
+        client_ttft = [row["client_ttft_ms"] for row in samples if row.get("client_ttft_ms") is not None]
+        cpu = [row["server_cpu_cores"] for row in group if row.get("server_cpu_cores") is not None]
         summary[f"{clients}/{transport}"] = {"samples": len(group),
             "aggregate_tok_s": median(r["aggregate_tok_s"] for r in group),
             "p95_request_ms": median(r["latency_ms"]["p95"] for r in group),
             "max_request_ms": max(r["latency_ms"]["max"] for r in group),
             "p50_request_ms": median(r["latency_ms"]["p50"] for r in group),
             "queue_median_ms": median(queues) if queues else None,
-            "ttft_median_ms": median(ttft) if ttft else None,
+            "engine_ttft_median_ms": median(engine_ttft) if engine_ttft else None,
+            "client_ttft_median_ms": median(client_ttft) if client_ttft else None,
+            "process_cpu_cores": median(r["client_process_cpu_cores"] for r in group),
+            "server_cpu_cores": median(cpu) if cpu else None,
             "peak_allocated_bytes": max((r.get("peak_allocated_bytes", 0) for r in group), default=0)}
+    return summary
+
+
+def wave_pairs(baseline, candidate):
+    def matched_rows(runs):
+        return {(report["seed"], wave["round"], wave["clients"], wave["transport"]): wave
+                for report in runs for wave in report.get("waves", ())}
+
+    reference, trial = matched_rows(baseline), matched_rows(candidate)
+    settings = {}
+    for key in sorted(reference.keys() & trial.keys()):
+        _, _, clients, transport = key
+        rows = [source[key] for source in (reference, trial)]
+        if [r["input_tokens"] for r in rows[0]["rows"]] != [r["input_tokens"] for r in rows[1]["rows"]]:
+            raise ValueError("a paired wave received a different input schedule")
+        settings.setdefault(f"{clients}/{transport}", []).append(rows)
+
+    summary = {}
+    for key, rows in settings.items():
+        before, after = zip(*rows, strict=True)
+        summary[key] = {
+            "pairs": len(rows),
+            "baseline_tokens": [wave["output_tokens"] for wave in before],
+            "candidate_tokens": [wave["output_tokens"] for wave in after],
+            "throughput_ratio": _paired_estimate([(after, before)], "aggregate_tok_s"),
+            "latency_speedup": _paired_estimate([(before, after)], "elapsed_ms"),
+        }
     return summary
 
 
@@ -170,6 +202,10 @@ def evaluate(args):
             for label, row in quality.items()}
     return {"reservation_sha256": hash_file(args.reservation), "quality": quality,
             "matched_request_speedups_vs_gguf_bf16": {key: row for key, row in request_pairs.items() if row},
+            "matched_serving_vs_gguf_bf16": {key: wave_pairs(reports["llama-4"], reports[key])
+                                            for key in ("graph-1", "graph-2", "graph-4", "native")},
+            "matched_serving_vs_serial_graph": {key: wave_pairs(reports["graph-1"], reports[key])
+                                                for key in ("graph-2", "graph-4")},
             "serving": {key: value for key, report in reports.items() if (value := waves(report))},
             "full_checkpoint_serial_agreement": isolation,
             "nondominated": nondominated(axes),
