@@ -20,7 +20,7 @@ def static_capacity(tokens):
 class StaticDecoder:
     """A serial request workspace. Model weights are borrowed from the original model."""
 
-    def __init__(self, model, capacity, *, graph=True, compensate_attention=False):
+    def __init__(self, model, capacity, *, graph=True, compensate_attention=False, batch=1):
         cfg = model.config
         if (model.training or cfg.model_type != "qwen2" or cfg.use_sliding_window
                 or model.dtype != torch.bfloat16 or model.device.type != "cuda"
@@ -28,18 +28,23 @@ class StaticDecoder:
                 or cfg.num_attention_heads // cfg.num_key_value_heads > 16):
             raise ValueError("static decoding requires a full-attention BF16 CUDA Qwen2 model")
         self.model = model
+        if batch not in (1, 2, 4, 8):
+            raise ValueError("captured decode batches support 1, 2, 4, or 8 slots")
+        self.batch = batch
         self.compensate_attention = compensate_attention
         self.capacity = static_capacity(capacity)
         device = model.device
-        self.position = torch.zeros(1, device=device, dtype=torch.long)
-        self.token = torch.zeros((1, 1), device=device, dtype=torch.long)
-        dims = (1, cfg.num_key_value_heads, self.capacity, 128)
+        self.position = torch.zeros(batch, device=device, dtype=torch.long)
+        self.token = torch.zeros((batch, 1), device=device, dtype=torch.long)
+        self.active = torch.zeros(batch, device=device, dtype=torch.long) if batch > 1 else None
+        dims = (batch, cfg.num_key_value_heads, self.capacity, 128)
         self.kv = [(torch.zeros(dims, device=device, dtype=model.dtype),
                     torch.zeros(dims, device=device, dtype=model.dtype)) for _ in model.model.layers]
-        partial_dims = (cfg.num_attention_heads, self.capacity // 256)
+        partial_dims = (batch * cfg.num_attention_heads, self.capacity // 256)
         self.scratch = (torch.empty((*partial_dims, 128), device=device),
                         torch.empty(partial_dims, device=device), torch.empty(partial_dims, device=device))
-        self.outputs = torch.empty(self.capacity, device=device, dtype=torch.long)
+        output_shape = (self.capacity,) if batch == 1 else (batch, self.capacity)
+        self.outputs = torch.empty(output_shape, device=device, dtype=torch.long)
         self.graph = None
         if graph:
             stream = torch.cuda.Stream(device=device)
@@ -56,15 +61,24 @@ class StaticDecoder:
     def cache_bytes(self):
         return sum(t.nbytes for pair in self.kv for t in pair)
 
-    def initialize(self, cache, prompt_tokens, token):
+    def initialize(self, cache, prompt_tokens, token, *, slot=0):
         if (not 0 < prompt_tokens <= self.capacity or cache.get_seq_length() != prompt_tokens
-                or len(cache.layers) != len(self.kv)):
+                or len(cache.layers) != len(self.kv) or not 0 <= slot < self.batch):
             raise ValueError("cache does not match the static decode workspace")
         for layer, (key, value) in zip(cache.layers, self.kv, strict=True):
-            key[:, :, :prompt_tokens].copy_(layer.keys)
-            value[:, :, :prompt_tokens].copy_(layer.values)
-        self.position.fill_(prompt_tokens)
-        self.token.copy_(token)
+            key[slot:slot+1, :, :prompt_tokens].copy_(layer.keys)
+            value[slot:slot+1, :, :prompt_tokens].copy_(layer.values)
+        self.position[slot:slot+1].fill_(prompt_tokens)
+        self.token[slot:slot+1].copy_(token)
+        if self.active is not None:
+            self.active[slot].fill_(1)
+
+    def release_slot(self, slot):
+        if self.active is None or not 0 <= slot < self.batch:
+            raise ValueError("release requires a valid batched slot")
+        self.active[slot].zero_()
+        self.position[slot].zero_()
+        self.token[slot].zero_()
 
     @staticmethod
     def norm(module, hidden):
@@ -77,24 +91,33 @@ class StaticDecoder:
     def step(self):
         decoder = self.model.model
         hidden = decoder.embed_tokens(self.token)
-        cos, sin = decoder.rotary_emb(hidden, self.position[None, :])
+        cos, sin = decoder.rotary_emb(hidden, self.position[:, None])
         for layer, (keys, values) in zip(decoder.layers, self.kv, strict=True):
             attn = layer.self_attn
             norm = self.norm(layer.input_layernorm, hidden)
-            q = attn.q_proj(norm).view(1, -1, 1, attn.head_dim)
-            k = attn.k_proj(norm).view(1, -1, 1, attn.head_dim)
-            v = attn.v_proj(norm).view(1, -1, 1, attn.head_dim)
+            q = attn.q_proj(norm).view(self.batch, -1, 1, attn.head_dim)
+            k = attn.k_proj(norm).view(self.batch, -1, 1, attn.head_dim)
+            v = attn.v_proj(norm).view(self.batch, -1, 1, attn.head_dim)
             q, k = apply_rotary_pos_emb(q, k, cos, sin)
-            keys.index_copy_(2, self.position, k)
-            values.index_copy_(2, self.position, v)
+            if self.batch == 1:
+                keys.index_copy_(2, self.position, k)
+                values.index_copy_(2, self.position, v)
+            else:
+                locations = self.position[:, None, None, None].expand_as(k)
+                keys.scatter_(2, locations, k)
+                values.scatter_(2, locations, v)
             attention = self.attend(q, keys, values, attn.scaling)
             hidden = hidden + attn.o_proj(attention)
             hidden = hidden + layer.mlp(self.norm(layer.post_attention_layernorm, hidden))
         hidden = self.norm(decoder.norm, hidden)
         logits = self.model.lm_head(hidden)
         self.token.copy_(logits[:, -1].argmax(dim=-1, keepdim=True))
-        self.outputs.index_copy_(0, self.position, self.token.flatten())
-        self.position.add_(1)
+        if self.batch == 1:
+            self.outputs.index_copy_(0, self.position, self.token.flatten())
+            self.position.add_(1)
+        else:
+            self.outputs.scatter_(1, self.position[:, None], self.token)
+            self.position.add_(self.active)
         return logits, hidden
 
     def advance(self):
@@ -105,7 +128,7 @@ class StaticDecoder:
 
     def request(self, ids, cap, *, stop):
         length = ids.size(1)
-        if ids.shape[0] != 1 or cap < 1 or length + cap - 1 > self.capacity:
+        if self.batch != 1 or ids.shape[0] != 1 or cap < 1 or length + cap - 1 > self.capacity:
             raise ValueError("request exceeds static decoder geometry")
         torch.cuda.synchronize()
         torch.cuda.reset_peak_memory_stats()

@@ -30,13 +30,14 @@ def submit(engine, ids, cap=8, *, fixed=True, stream=False):
     return engine.submit_fixed(request) if fixed else engine.submit(request, stream=stream)
 
 
-def test_simultaneous_and_alternating_requests_match_serial_graph(model):
+@pytest.mark.parametrize("backend", ["graph", "graph-compensated"])
+def test_simultaneous_and_alternating_requests_match_serial_graph(model, backend):
     a, b, long = [12, 20, 15, 9], [12, 20, 15, 8], [12, 20, 15] + [9] * 300
     inputs = [a, b, long]
-    with RiftEngine(model, backend="graph", context=512) as serial:
+    with RiftEngine(model, backend=backend, context=512) as serial:
         references = {tuple(ids): submit(serial, ids).future.result(timeout=25).tokens for ids in inputs}
     rng = random.Random(731)
-    with RiftEngine(model, backend="graph", context=512, workspaces=2, debug_poison=True) as engine:
+    with RiftEngine(model, backend=backend, context=512, workspaces=2, debug_poison=True) as engine:
         touched = set()
         with ThreadPoolExecutor(2) as pool:
             for pair in ((a, a), (a, b), (long, a), (a, long), *(rng.choices(inputs, k=2) for _ in range(6))):
@@ -112,7 +113,7 @@ def test_context_eos_and_recovery_after_request_failure(model, monkeypatch):
         assert submit(engine, ids).future.result(timeout=25).tokens == expected
 
 
-def test_loopback_json_ndjson_and_errors(model):
+def test_loopback_json_ndjson_cancellation_and_errors(model, monkeypatch):
     from rift.serving.server import LocalServer
     tokenizer = SimpleNamespace(decode=lambda ids, **_: ":".join(map(str, ids)))
     with RiftEngine(model, backend="graph", context=512) as engine:
@@ -136,6 +137,39 @@ def test_loopback_json_ndjson_and_errors(model):
                 with pytest.raises(HTTPError) as invalid:
                     urlopen(HTTPRequest(base + "/generate", data=b'{"input_ids":[5],"max_new_tokens":-1}'), timeout=10)
                 assert invalid.value.code == 400
+                started, release = Event(), Event()
+                original = engine._continue
+
+                def pause(*args):
+                    started.set()
+                    assert release.wait(20)
+                    return original(*args)
+
+                monkeypatch.setattr(engine, "_continue", pause)
+                data = json.dumps({"input_ids": ids, "max_new_tokens": 20, "stream": True,
+                                   "request_id": "cancel-me"}).encode()
+                with urlopen(HTTPRequest(base + "/generate", data=data), timeout=25) as response:
+                    try:
+                        assert json.loads(response.readline())["event"] == "accepted"
+                        assert started.wait(10)
+                        with urlopen(HTTPRequest(base + "/requests/cancel-me", method="DELETE"), timeout=10) as result:
+                            assert result.status == 202
+                    finally:
+                        release.set()
+                    finished = [json.loads(line) for line in response][-1]
+                    assert finished["finish_reason"] == "cancelled"
             finally:
                 server.shutdown()
                 worker.join(timeout=10)
+
+
+@torch.inference_mode()
+def test_batched_slot_refill_matches_independent_batched_execution(model):
+    from rift.phase8_graph import StaticDecoder
+    from rift.phase9_batch_probe import execute
+    decoder = StaticDecoder(model, 512, batch=2)
+    jobs = [([3, 15, 4, 5], 8), ([3, 15, 4, 6] + [17]*275, 10), ([9, 7, 5, 1], 3)]
+    reference = [execute(model, decoder, [job])["rows"][0]["tokens"] for job in jobs]
+    actual = execute(model, decoder, jobs, poison=True)
+    assert [r["tokens"] for r in actual["rows"]] == reference
+    assert [r["slot"] for r in actual["rows"][:2]] == [0, 1]
