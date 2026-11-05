@@ -18,8 +18,14 @@ from .phase7_workloads import SEED, SHAPES, arguments, frozen_workloads, request
 from .reuse_experiment import _tokenize
 
 
+def gpu_memory_mib():
+    result = subprocess.run(["nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader,nounits"],
+                            capture_output=True, text=True, check=True)
+    return int(result.stdout.splitlines()[0])
+
+
 @contextmanager
-def server(binary, gguf, cache_type):
+def server(binary, gguf, cache_type, *, audit=False):
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
@@ -28,6 +34,9 @@ def server(binary, gguf, cache_type):
     command = [str(binary), "-m", str(gguf), "--host", "127.0.0.1", "--port", str(port), "-ngl", "99",
                "-c", "16384", "-np", "1", "-fa", "on", "-ctk", cache_type, "-ctv", cache_type,
                "--no-cache-prompt"]
+    if audit:
+        command += ["--log-verbosity", "5"]
+        start_memory = gpu_memory_mib()
     with TemporaryDirectory() as tmp:
         path = Path(tmp) / "llama.log"
         with path.open("w", encoding="utf-8") as log:
@@ -47,6 +56,9 @@ def server(binary, gguf, cache_type):
                     raise RuntimeError("llama.cpp server failed to become ready")
                 info = {"version": (version.stdout + version.stderr).strip(), "flags": command[3:],
                         "startup_ms": (perf_counter() - start) * 1000}
+                if audit:
+                    info["device_memory_before_mib"] = start_memory
+                    info["device_memory_ready_mib"] = gpu_memory_mib()
                 startup = path.read_text(encoding="utf-8", errors="replace").splitlines()
                 info["device_log"] = [line for line in startup if any(
                     keyword in line.lower() for keyword in ("cuda", "kv buffer", "offloaded", "flash_attn", "file type"))]
@@ -88,8 +100,14 @@ def run(args):
     report = {"cache_type": args.cache_type, "rows": [], "quality": []}
     with args.gguf.open("rb") as stream:
         report["model_sha256"] = file_digest(stream, "sha256").hexdigest()
-    with server(args.binary, args.gguf, args.cache_type) as (base, info):
+    with server(args.binary, args.gguf, args.cache_type, audit=args.audit_only) as (base, info):
         report["server"] = info
+        if args.audit_only:
+            ids = request_ids(tokenizer, 8192)[0].tolist()
+            row = completion(base, ids, 8, stop=False, streaming=False)
+            info["device_memory_after_request_mib"] = gpu_memory_mib()
+            report["audit_timings"] = row["timings"]
+            return report
         shapes = list(SHAPES) + [(512, k) for k in (32, 256, 512)]
         rng = random.Random(SEED)
         for repetition in range(-1, args.repeats):
@@ -123,6 +141,7 @@ if __name__ == "__main__":
     parser.add_argument("--gguf", type=Path, required=True)
     parser.add_argument("--cache-type", default="bf16")
     parser.add_argument("--repeats", type=int, default=2)
+    parser.add_argument("--audit-only", action="store_true")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     save(args.output, run(args))
