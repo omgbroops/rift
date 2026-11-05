@@ -181,7 +181,7 @@ def cancellation(engine, ids):
 
 
 def run(args):
-    tokenizer, _, inputs = frozen(args)
+    tokenizer, cases, inputs = frozen(args)
     all_shapes = {(n, cap): inputs[f"fixed/{n}/{cap}"]["prompt"] for n, cap in SHAPES}
     mixed = [(all_shapes[key], key[1]) for key in SHAPES[:4]]
     report = {"label": args.label, "seed": args.seed, "context": args.context,
@@ -266,6 +266,14 @@ def run(args):
                                         "stream": lambda ids, cap: loopback(base, ids, cap, stream=True)},
                           report, torch_memory=True)
                     report["cancellation"] = cancellation(engine, all_shapes[512, 128])
+                    factual = next(case for case in cases["development"] if case.kind == "factual")
+                    ids = inputs[factual.case_id]["prompt"]
+                    reference = direct(engine, ids, 32)
+                    streamed = loopback(base, ids, 32, stream=True)
+                    if (reference["finish_reason"] != "eos" or streamed["finish_reason"] != "eos"
+                            or reference["tokens"] != tuple(streamed["tokens"])):
+                        raise RuntimeError("full-checkpoint direct and HTTP EOS generation disagreed")
+                    report["eos_smoke"] = {"case_id": factual.case_id, "direct": reference, "stream": streamed}
                 finally:
                     server.shutdown()
                     worker.join()

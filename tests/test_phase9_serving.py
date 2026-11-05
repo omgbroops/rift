@@ -173,3 +173,20 @@ def test_batched_slot_refill_matches_independent_batched_execution(model):
     actual = execute(model, decoder, jobs, poison=True)
     assert [r["tokens"] for r in actual["rows"]] == reference
     assert [r["slot"] for r in actual["rows"][:2]] == [0, 1]
+
+
+@torch.inference_mode()
+def test_serving_and_long_document_capacities_agree_on_valid_tokens(model):
+    from rift.phase7_quant import prefill
+    from rift.phase8_graph import StaticDecoder
+
+    ids = torch.tensor([[3, 5, 9, 7]], device=model.device)
+    first = prefill(model, ids)
+    token = first.logits[:, -1].argmax(-1, keepdim=True)
+    outputs = []
+    for capacity in (9216, 16384):
+        decoder = StaticDecoder(model, capacity)
+        decoder.initialize(first.past_key_values, ids.size(1), token)
+        outputs.append([decoder.advance()[0].clone() for _ in range(12)])
+        del decoder
+    assert all(torch.equal(a, b) for a, b in zip(*outputs, strict=True))
