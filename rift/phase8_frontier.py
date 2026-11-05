@@ -21,7 +21,7 @@ def nondominated(rows):
 def regions(log):
     names = ("model", "KV", "compute")
     matches = re.findall(r"CUDA0\s+(model|KV|compute) buffer size\s*=\s*([\d.]+) MiB", log)
-    return {name: sum(float(size) for region, size in matches if name == region) for name in names}
+    return {name: max((float(size) for region, size in matches if name == region), default=0.0) for name in names}
 
 
 def merge_timings(paths):

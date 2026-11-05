@@ -88,12 +88,14 @@ def outputs(model, group):
 
 def transfer(rows, metric):
     names = [name for name, row in rows.items() if "interventions" in row]
-    ranks = []
+    ranks, top = [], []
     for split in ("analysis", "development"):
-        ordered = sorted(names, key=lambda n: mean(v[metric] for v in rows[n]["interventions"][split].values()))
-        ranks.append({name: i for i, name in enumerate(ordered)})
-    a, b = ranks
-    return float(np.corrcoef([a[n] for n in names], [b[n] for n in names])[0, 1])
+        values = np.array([mean(v[metric] for v in rows[name]["interventions"][split].values()) for name in names])
+        ordered = np.argsort(values, kind="stable")
+        _, groups, counts = np.unique(values, return_inverse=True, return_counts=True)
+        ranks.append((np.cumsum(counts) - (counts + 1) / 2)[groups])
+        top.append({names[i] for i in ordered[-10:]})
+    return {"spearman": float(np.corrcoef(*ranks)[0, 1]), "top_10_overlap": len(top[0] & top[1])}
 
 
 @torch.inference_mode()
@@ -122,11 +124,15 @@ def run(args):
                 rows[name] = {"family": family, "layer": layer,
                               "relative_weight_mse": reconstruction(tensor, controls),
                               "formats": {key: t.tensor_type.name for key, t in controls.items()},
-                              "bytes": {key: t.n_bytes for key, t in controls.items()}}
+                              "bytes": {key: t.n_bytes for key, t in controls.items()},
+                              "linear_macs_per_token": tensor.n_elements}
                 if len(rows) % 32 == 0:
                     print(f"Measured {len(rows)} matrices", flush=True)
     if args.inventory_only:
         return {"source_sha256": SOURCE_SHA, "seconds": perf_counter() - started, "tensors": rows}
+    for name, row in rows.items():
+        row["linear_macs_per_token"] = tables["bf16"][name].n_elements
+        row["weight_stream_us_at_448gb_s"] = {fmt: size / 448_000 for fmt, size in row["bytes"].items()}
     _, cases, tokens = frozen(args)
     selected = [name for name, row in rows.items() if row["layer"] in (None, 0, 7, 14, 21, 28, 35)]
     groups = {split: inputs(probes(cases[split], tokens), tokens) for split in ("analysis", "development")}

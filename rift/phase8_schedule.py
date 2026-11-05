@@ -79,8 +79,12 @@ def run(args):
         budget = controls[comparator]["tensor_bytes"] - baseline["tensor_bytes"]
         selected, remaining = allocate(sensitivity["tensors"], base, budget, random_seed=seed)
         path = args.directory / f"{name}.txt"
-        path.write_text("".join(f"^{re.escape(tensor)}$={row['type'].lower()}\n"
-                                for tensor, row in sorted(selected.items())), encoding="ascii")
+        # Explicit types also freeze untouched preset choices. Upstream layer counters can
+        # otherwise shift when a manual override bypasses the preset's type selector.
+        layout = {tensor: selected.get(tensor, row)["type"] for tensor, row in baseline["tensors"].items()
+                  if row["type"].startswith("Q")}
+        path.write_text("".join(f"^{re.escape(tensor)}$={kind.lower()}\n"
+                                for tensor, kind in sorted(layout.items())), encoding="ascii")
         output = args.directory / f"{name}.gguf"
         result = quantize(args.binary, args.source, output, baseline["format"], overrides=path)
         verify_inventory(baseline["tensors"], result["tensors"], selected)
