@@ -32,3 +32,21 @@ def test_random_restoration_matches_ranked_bytes():
     assert plan["ranked"] == names[:2]
     assert len(plan["random"]) == len(plan["ranked"])
     assert not set(plan["random"]).intersection(plan["ranked"])
+
+
+def test_wave_pairs_match_launch_and_report_different_output_work():
+    from rift.phase9_frontier import wave_pairs
+
+    def launch(seed, throughput, elapsed, count):
+        return {"seed": seed, "waves": [{"round": 0, "clients": 1, "transport": "stream",
+                 "aggregate_tok_s": throughput, "elapsed_ms": elapsed, "output_tokens": count,
+                 "rows": [{"input_tokens": 512}]}]}
+
+    baseline = [launch(10, 4, 1000, 4), launch(11, 3, 1000, 3)]
+    candidate = [launch(12, 999, 1000, 999), launch(10, 8, 500, 4), launch(11, 8, 500, 4)]
+    paired = wave_pairs(baseline, candidate)["1/stream"]
+    assert paired["pairs"] == 2
+    assert paired["baseline_tokens"] == [4, 3]
+    assert paired["candidate_tokens"] == [4, 4]
+    assert paired["latency_speedup"]["median"] == 2
+    assert paired["throughput_ratio"]["median"] == (2 + 8/3)/2

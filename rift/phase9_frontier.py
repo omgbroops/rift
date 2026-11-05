@@ -51,7 +51,11 @@ def pairs(baseline, candidate):
             b.append(row)
     if not grouped:
         return None
-    return {metric: _paired_estimate(list(grouped.values()), metric) for metric in ("wall_ms", "decode_ms", "ttft_ms")}
+    metrics = ("wall_ms", "prefill_ms", "decode_ms", "ttft_ms")
+    primary = [rows for shape, rows in grouped.items() if shape in PRIMARY]
+    return {"primary": {metric: _paired_estimate(primary, metric) for metric in metrics},
+            "by_shape": {f"{n}/{cap}": {metric: _paired_estimate([rows], metric) for metric in metrics}
+                         for (n, cap), rows in grouped.items()}}
 
 
 def waves(runs):
@@ -193,7 +197,9 @@ def evaluate(args):
             raise ValueError(f"held-out run differs from frozen configuration for {label}")
         quality[label] = {k: row[k] for k in ("strict", "practical", "strict_pass", "practical_pass", "p95_kl",
                                             "p95_nll_delta", "completed", "generated_tokens", "mean_f1_drop")}
-    labels = ["graph-1", "graph-2", "graph-4", "graph-compensated", "native", "llama-4", *QUANTIZED, "q6"]
+    concurrent = ("q8-serving", f"{policy['restoration_sustained_control']}-serving",
+                  "graph-compensated-serving-1", "graph-compensated-serving-2", "graph-compensated-serving-4")
+    labels = ["graph-1", "graph-2", "graph-4", "graph-compensated", "native", "llama-4", *QUANTIZED, "q6", *concurrent]
     reports = {label: timing(args.timing, label) for label in labels}
     request_pairs = {label: pairs(reports["llama-4"], values) for label, values in reports.items() if label != "llama-4"}
     isolation = {label: serial_agreement(reports["graph-1"], reports[label]) for label in ("graph-1", "graph-2", "graph-4")}
@@ -202,8 +208,8 @@ def evaluate(args):
             for label, row in quality.items()}
     return {"reservation_sha256": hash_file(args.reservation), "quality": quality,
             "matched_request_speedups_vs_gguf_bf16": {key: row for key, row in request_pairs.items() if row},
-            "matched_serving_vs_gguf_bf16": {key: wave_pairs(reports["llama-4"], reports[key])
-                                            for key in ("graph-1", "graph-2", "graph-4", "native")},
+            "matched_serving_vs_gguf_bf16": {key: value for key in ("graph-1", "graph-2", "graph-4", "native", *concurrent)
+                                            if (value := wave_pairs(reports["llama-4"], reports[key]))},
             "matched_serving_vs_serial_graph": {key: wave_pairs(reports["graph-1"], reports[key])
                                                 for key in ("graph-2", "graph-4")},
             "serving": {key: value for key, report in reports.items() if (value := waves(report))},
