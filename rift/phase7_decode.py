@@ -75,7 +75,7 @@ def request(model, ids, limit, *, method="dense", draft=None, plan=None, stops=(
     return row
 
 
-def counterbalance(model, cases, methods, draft=None, plans=None, *, repeats):
+def counterbalance(model, cases, methods, draft=None, plans=None, *, repeats, warm_full=False):
     rng = random.Random(SEED)
     names = list(methods)
     rows = []
@@ -90,7 +90,7 @@ def counterbalance(model, cases, methods, draft=None, plans=None, *, repeats):
                 plan = plans.get(method) if plans else None
                 if plan is None and plans and method != "dense":
                     raise ValueError(f"missing plan {method}")
-                trial = request(model, ids, limit if i >= 0 else min(8, limit),
+                trial = request(model, ids, limit if i >= 0 or warm_full else min(8, limit),
                                 method="mixed" if plan else method, draft=draft, plan=plan)
                 if i >= 0:
                     trials[method].append(trial)
@@ -98,7 +98,7 @@ def counterbalance(model, cases, methods, draft=None, plans=None, *, repeats):
             for base, arm in zip(trials["dense"], trials[method], strict=True):
                 arm["first_token_difference_vs_paired_dense"] = first_difference(base["tokens"], arm["tokens"])
         rows.append({"name": name, "input_tokens": ids.size(1), "output_tokens": limit,
-                     "trials": trials, "orders": orders,
+                     "trials": trials, "orders": orders, "warmup_output_tokens": limit if warm_full else min(8, limit),
                      "native_repeat_first_difference": first_difference(trials["dense"][0]["tokens"],
                                                                          trials["dense"][-1]["tokens"])})
         print(name, {method: round(median(row["decode_tok_s"] for row in t), 1)
@@ -190,8 +190,11 @@ def run(args):
                 names.append(heldout["selected"])
             for name in names:
                 plan = MixedPlan(model, lambda key: precision_for(name, key), peaks)
-                selected_cases = cases if name != "nvfp4_full" else cases[:len(SHAPES)]
-                rows = counterbalance(model, selected_cases, ("dense", name), plans={name: plan}, repeats=args.repeats)
+                # These are diagnostic controls after the quality gate. Probe the
+                # fastest FP4 path on the full request grid and FP8 at both ends.
+                selected_cases = cases[:len(SHAPES)] if name.startswith("nvfp4") else [cases[0], cases[len(SHAPES) - 1]]
+                rows = counterbalance(model, selected_cases, ("dense", name), plans={name: plan},
+                                      repeats=args.repeats, warm_full=True)
                 report["mixed"][name] = {"rows": rows, "summary": summarize(rows), "packed_bytes": plan.nbytes}
                 del plan
                 torch.cuda.empty_cache()
