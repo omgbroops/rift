@@ -1,0 +1,32 @@
+{
+  "evaluator_sources": {
+    "rift/phase9_data.py": "1e63800c032e4c4aa91f90665931b3393d063bfc148620c2d7feaf15c69390c2",
+    "rift/phase9_quality.py": "58e1737e63a338294e79ba96261dc8e87e111febfe679f30bb93052b09b4783e"
+  },
+  "reason": "Native development and validation exposed truncated answers, trailing prose, currency and decimal equivalents. Grading was corrected before candidate selection. Prompts, references, generated tokens and gates were preserved.",
+  "raw_scoring_archive": "experiments/sonion-phase9-grading-pilot",
+  "regraded": [
+    "graph-compensated-development.json.gz",
+    "graph-compensated-validation.json.gz",
+    "graph-development.json.gz",
+    "graph-validation.json.gz",
+    "llama-bf16-development.json.gz",
+    "llama-bf16-validation.json.gz",
+    "q6-development.json.gz",
+    "q6-validation.json.gz",
+    "q8-development.json.gz",
+    "q8-family-development.json.gz",
+    "q8-family-validation.json.gz",
+    "q8-layers-development.json.gz",
+    "q8-layers-validation.json.gz",
+    "q8-random-development.json.gz",
+    "q8-random-validation.json.gz",
+    "q8-ranked-development.json.gz",
+    "q8-ranked-validation.json.gz",
+    "q8-tied-head-development.json.gz",
+    "q8-tied-head-validation.json.gz",
+    "q8-validation.json.gz",
+    "torch-development.json.gz",
+    "torch-validation.json.gz"
+  ]
+}

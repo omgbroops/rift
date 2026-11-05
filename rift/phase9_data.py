@@ -2,6 +2,7 @@
 
 import argparse
 from dataclasses import dataclass, replace
+from decimal import Decimal
 import gzip
 import json
 from pathlib import Path
@@ -39,11 +40,11 @@ class MathCase(Phase2Workload):
         lines = output.strip().splitlines()
         candidate = lines[-1].replace(",", "") if lines else ""
         answer = re.search(r"(?:####\s*|^)(-?\d+(?:\.\d+)?)[.!]?$", candidate.strip())
-        marked = re.findall(r"####\s*(-?\d+(?:\.\d+)?)", output.replace(",", ""))
+        marked = re.findall(r"####\s*(?:\\?\$\s*)?(-?\d+(?:\.\d+)?)", output.replace(",", ""))
         number = answer[1] if answer else None
         if marked:
             number = marked[-1]
-        return {"exact_match": number == self.expected, "completed": number is not None,
+        return {"exact_match": number is not None and Decimal(number) == Decimal(self.expected), "completed": number is not None,
                 "final_line_format": bool(answer)}
 
 

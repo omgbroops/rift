@@ -29,6 +29,8 @@ def test_gsm8k_requires_the_final_number():
     trailing = case.score("#### 1,000\nThat is the required count.")
     assert trailing["exact_match"] and trailing["completed"]
     assert not trailing["final_line_format"]
+    assert case.score("#### \\$1,000.00")["exact_match"]
+    assert not case.score("#### \\$999.00")["exact_match"]
 
 
 def test_random_restoration_matches_ranked_bytes():
