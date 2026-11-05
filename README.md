@@ -22,6 +22,8 @@ Phase V measures which FFN channels remain important across domains and compares
 
 Phase VI fuses full-width gate and up projections with SwiGLU, benchmarks CUDA Graph prefill, and measures how FFN omission errors affect downstream likelihood. The evaluation reserves 80 new held-out prompts before freezing the policies. [Phase VI results and reproduction](docs/phase6-results.md)
 
+Phase VII tests native Blackwell FP8, MXFP8, and NVFP4 inference, plus single-forward verification for model and prompt-lookup drafting. It separates prefill, decode, and fixed-work requests and compares against standalone CUDA serving controls. [Phase VII results and reproduction](docs/phase7-results.md)
+
 ## Run on Sonion
 
 Use a copy of the repository on Sonion with the installed Ollama model and Python 3.11 or newer.
