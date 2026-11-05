@@ -111,11 +111,12 @@ class StaticDecoder:
         token = fresh.logits[:, -1].argmax(dim=-1, keepdim=True)
         first_token = token.item()
         first = perf_counter()
-        self.initialize(fresh.past_key_values, length, token)
-        del fresh
         eos = self.model.generation_config.eos_token_id or []
         eos = {eos} if isinstance(eos, int) else set(eos)
         current = first_token
+        if cap > 1 and (not stop or current not in eos):
+            self.initialize(fresh.past_key_values, length, token)
+        del fresh
         steps = 0
         while steps < cap - 1 and (not stop or current not in eos):
             self.advance()
@@ -130,4 +131,5 @@ class StaticDecoder:
                 "ttft_ms": (first - begin) * 1000, "decode_ms": (decoded - first) * 1000,
                 "request_ms": (end - begin) * 1000, "output_copy_ms": (end - decoded) * 1000,
                 "cache_tokens": length + steps,
-                "cache_bytes": self.cache_bytes, "peak_bytes": torch.cuda.max_memory_allocated()}
+                "cache_bytes": self.cache_bytes, "peak_bytes": torch.cuda.max_memory_allocated(),
+                "peak_reserved_bytes": torch.cuda.max_memory_reserved()}

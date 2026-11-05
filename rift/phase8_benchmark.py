@@ -58,7 +58,8 @@ def torch_request(model, ids, cap, *, stop):
             "ttft_ms": (first - begin) * 1000, "decode_ms": (decoded - first) * 1000,
             "request_ms": (end - begin) * 1000, "output_copy_ms": (end - decoded) * 1000,
             "cache_tokens": cache.get_seq_length(),
-            "cache_bytes": cache_bytes(cache), "peak_bytes": torch.cuda.max_memory_allocated()}
+            "cache_bytes": cache_bytes(cache), "peak_bytes": torch.cuda.max_memory_allocated(),
+            "peak_reserved_bytes": torch.cuda.max_memory_reserved()}
 
 
 def scenarios(cases, tokens, *, quick=False):
@@ -76,10 +77,17 @@ def measured(request, shapes, repeats, seed):
                       "natural_eos": stop, "trials": []} for name, prompt, cap, stop in shapes}
     cold = None
     trial_order = []
+    warmup = {}
+    for shape in shapes:
+        _, prompt, cap, stop = shape
+        key = tuple(prompt), stop
+        if key not in warmup or cap > warmup[key][2]:
+            warmup[key] = shape
     for repetition in range(-1, repeats):
-        rng.shuffle(order)
-        trial_order.append([item[0] for item in order])
-        for name, prompt, cap, stop in order:
+        choices = list(warmup.values()) if repetition < 0 else order
+        rng.shuffle(choices)
+        trial_order.append([item[0] for item in choices])
+        for name, prompt, cap, stop in choices:
             row = request(prompt, cap, stop=stop)
             actual = len(row["tokens"])
             if not stop and actual != cap:
