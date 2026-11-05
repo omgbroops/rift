@@ -144,6 +144,27 @@ def fixed_prefix_agreement(reference, candidates):
     return {"matched_serial_prefix": matched, "compared": total}
 
 
+def fixed_token_agreement(reference, candidates):
+    previous = {(report["seed"], row["input_tokens"], row["output_tokens"], row["round"]): row["tokens"]
+                for report in reference for row in report.get("fixed", ())}
+    matched = total = 0
+    changed = []
+    for report in candidates:
+        for row in report.get("fixed", ()):
+            key = report["seed"], row["input_tokens"], row["output_tokens"], row["round"]
+            if key not in previous:
+                continue
+            total += 1
+            expected, actual = previous[key], row["tokens"]
+            if expected == actual:
+                matched += 1
+            else:
+                first = next((i for i, (a, b) in enumerate(zip(expected, actual)) if a != b), min(len(expected), len(actual)))
+                changed.append({"seed": key[0], "input_tokens": key[1], "output_tokens": key[2], "round": key[3],
+                                "first_divergent_token": first})
+    return {"matched_tokens": matched, "compared": total, "changed_requests": changed}
+
+
 def freeze(args):
     if args.output.exists():
         raise FileExistsError("candidate reservations are immutable")
@@ -237,6 +258,7 @@ def evaluate(args):
                                                 for key in ("graph-2", "graph-4")},
             "serving": {key: value for key, report in reports.items() if (value := waves(report))},
             "full_checkpoint_serial_agreement": isolation,
+            "standalone_vs_queued_graph": fixed_token_agreement(reports["graph-isolated"], reports["graph-1"]),
             "upstream_fixed_prefix_agreement": upstream,
             "nondominated": nondominated(axes),
             "latency_vs_worst_kl": nondominated({key: (v[0], v[1]) for key, v in axes.items()}),

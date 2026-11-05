@@ -61,3 +61,18 @@ def test_wave_pairs_match_launch_and_report_different_output_work():
     assert paired["candidate_tokens"] == [4, 4]
     assert paired["latency_speedup"]["median"] == 2
     assert paired["throughput_ratio"]["median"] == (2 + 8/3)/2
+
+
+def test_standalone_agreement_matches_seed_shape_and_trial():
+    from rift.phase9_frontier import fixed_token_agreement
+
+    def report(seed, tokens, trial=0):
+        return {"seed": seed, "fixed": [{"input_tokens": 512, "output_tokens": 3, "round": trial, "tokens": tokens}]}
+
+    reference = [report(1, [4, 7, 2]), report(2, [5, 3, 2])]
+    actual = [report(1, [4, 7, 2]), report(2, [5, 8, 2]), report(1, [4, 1, 2], trial=1)]
+    result = fixed_token_agreement(reference, actual)
+    assert result["matched_tokens"] == 1
+    assert result["compared"] == 2
+    assert result["changed_requests"] == [{"seed": 2, "input_tokens": 512, "output_tokens": 3, "round": 0,
+                                            "first_divergent_token": 1}]
