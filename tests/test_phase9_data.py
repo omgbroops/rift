@@ -6,7 +6,7 @@ from rift.phase9_restore import designs
 
 
 def test_reserved_splits_exclude_historical_sources_and_hold_out_120():
-    manifest = json.loads(Path("experiments/sonion-phase9-splits.json").read_text(encoding="utf-8"))
+    manifest = json.loads(Path("experiments/sonion-phase9-splits-v2.json").read_text(encoding="utf-8"))
     splits = manifest["splits"]
     assert len(splits["heldout"]) == 120
     assert sum(r["id"].startswith("HumanEval/") for r in splits["heldout"]) == 22
@@ -14,6 +14,12 @@ def test_reserved_splits_exclude_historical_sources_and_hold_out_120():
     sources = [r["document_sha256"] for group in splits.values() for r in group]
     assert len(sources) == len(set(sources))
     assert not set(sources).intersection(manifest["historical_document_hashes"])
+    pilot = json.loads(Path("experiments/sonion-phase9-splits.json").read_text(encoding="utf-8"))
+    assert manifest["requests"] == pilot["requests"]
+    for split, rows in splits.items():
+        for row, original in zip(rows, pilot["splits"][split], strict=True):
+            assert {k: v for k, v in row.items() if k != "max_output"} == {k: v for k, v in original.items() if k != "max_output"}
+            assert row["max_output"] == (512 if row["id"].startswith("gsm8k/") else original["max_output"])
 
 
 def test_gsm8k_requires_the_final_number():

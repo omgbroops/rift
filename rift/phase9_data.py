@@ -114,7 +114,7 @@ def reserve(args):
             answer = row["answer"].rsplit("####", 1)[1].strip().replace(",", "")
             prompt = row["question"] + "\n\nShow your reasoning, then give the final number on a line starting with ####."
             continuation = re.sub(r"<<[^>]+>>", "", row["answer"])
-            cases[split].append(MathCase(name, "reasoning", prompt, answer, continuation, 160))
+            cases[split].append(MathCase(name, "reasoning", prompt, answer, continuation, 512))
             sources[name] = digest(row["question"])
     with gzip.open(args.humaneval, "rt", encoding="utf-8") as stream:
         code = [json.loads(line) for line in stream if line.strip()]
@@ -162,7 +162,7 @@ def arguments(description):
     parser.add_argument("--gsm8k", type=Path, required=True)
     parser.add_argument("--humaneval", type=Path, required=True)
     parser.add_argument("--previous", type=Path, default=Path("experiments/sonion-phase8-splits.json"))
-    parser.add_argument("--manifest", type=Path, default=Path("experiments/sonion-phase9-splits.json"))
+    parser.add_argument("--manifest", type=Path, default=Path("experiments/sonion-phase9-splits-v2.json"))
     return parser
 
 

@@ -225,7 +225,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ("quality", "timing", "output"):
         parser.add_argument(f"--{key}", type=Path, required=True)
-    parser.add_argument("--manifest", type=Path, default=Path("experiments/sonion-phase9-splits.json"))
+    parser.add_argument("--manifest", type=Path, default=Path("experiments/sonion-phase9-splits-v2.json"))
     parser.add_argument("--reservation", type=Path)
     args = parser.parse_args()
     save(args.output, evaluate(args) if args.reservation else freeze(args))
