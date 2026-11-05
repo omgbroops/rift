@@ -218,7 +218,7 @@ def evaluate(args):
                                             "p95_nll_delta", "completed", "generated_tokens", "mean_f1_drop")}
     concurrent = ("q8-serving", f"{policy['restoration_sustained_control']}-serving",
                   "graph-compensated-serving-1", "graph-compensated-serving-2", "graph-compensated-serving-4")
-    labels = ["graph-1", "graph-2", "graph-4", "graph-compensated", "native", "llama-4", *QUANTIZED, "q6", *concurrent]
+    labels = ["graph-1", "graph-2", "graph-4", "graph-isolated", "graph-compensated", "native", "llama-4", *QUANTIZED, "q6", *concurrent]
     reports = {label: timing(args.timing, label) for label in labels}
     request_pairs = {label: pairs(reports["llama-4"], values) for label, values in reports.items() if label != "llama-4"}
     isolation = {label: serial_agreement(reports["graph-1"], reports[label]) for label in ("graph-1", "graph-2", "graph-4")}

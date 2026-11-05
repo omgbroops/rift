@@ -10,11 +10,13 @@ import random
 from statistics import median, quantiles
 from threading import Barrier, Thread
 from time import perf_counter, process_time
+from types import SimpleNamespace
 from urllib.request import Request, urlopen
 
 import torch
 
 from .llama_native import NativeWorker
+from .ffn_runtime import install_ffn
 from .phase5_analysis import load_model
 from .phase6_dense import save
 from .phase7_llama import completion, server as llama_server
@@ -23,6 +25,7 @@ from .phase8_quantize import hash_file
 from .phase9_data import SEED, SHAPES, arguments, frozen
 from .serving.engine import BACKENDS, RiftEngine
 from .serving.server import LocalServer
+from .reuse_experiment import _dispatch
 
 
 def percentiles(values):
@@ -222,6 +225,24 @@ def run(args):
     model = load_model(args.model)
     torch.cuda.synchronize()
     report["load_ms"] = (perf_counter() - started) * 1000
+    if args.backend == "graph-isolated":
+        from .phase8_graph import StaticDecoder
+
+        with install_ffn(model), _dispatch("dense", SimpleNamespace(sdpa_mode="cudnn")):
+            started = perf_counter()
+            decoder = StaticDecoder(model, args.context)
+            torch.cuda.synchronize()
+            report["setup_ms"] = (perf_counter()-started)*1000
+            report["device_ready"] = device_state()
+
+            def fixed(ids, cap):
+                row = decoder.request(torch.tensor([ids], device=model.device), cap, stop=False)
+                return {**row, "input_tokens": len(ids), "output_tokens": len(row["tokens"]),
+                        "wall_ms": row["request_ms"], "decode_tok_s": 1000*(cap-1)/row["decode_ms"]}
+
+            fixed_runs(args, fixed, report, all_shapes)
+            report["device_loaded_after_fixed"] = device_state()
+        return report
     with RiftEngine(model, backend=args.backend, workspaces=args.workspaces, context=args.context) as engine:
         report["workspace_setup"] = engine.setup
         report["device_ready"] = device_state()
@@ -254,7 +275,7 @@ def run(args):
 
 if __name__ == "__main__":
     parser = arguments(__doc__)
-    parser.add_argument("--backend", choices=BACKENDS, default="graph")
+    parser.add_argument("--backend", choices=(*BACKENDS, "graph-isolated"), default="graph")
     parser.add_argument("--gguf", type=Path)
     parser.add_argument("--binary-dir", type=Path)
     parser.add_argument("--cuda-dir", type=Path)
@@ -272,6 +293,8 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if args.gguf and not (args.binary_dir and args.cuda_dir):
         parser.error("GGUF evaluation requires --binary-dir and --cuda-dir")
+    if args.backend == "graph-isolated" and (not args.fixed_only or args.workspaces != 1 or args.gguf):
+        parser.error("the isolated graph control requires --fixed-only and one workspace")
     if args.repeats < 1 or not args.clients or any(not 1 <= n <= 8 for n in args.clients):
         parser.error("provide positive repeats and client counts from 1 to 8")
     save(args.output, run(args))
