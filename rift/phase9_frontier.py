@@ -171,8 +171,9 @@ def freeze(args):
         quality_hashes[label] = {split: hash_file(path) for split, path in selection.items()}
 
     def fastest(options):
-        return min((key for key in options if entries[key]["practical_eligible"]),
-                   key=lambda key: entries[key]["primary_request_ms"], default=None)
+        practical = [key for key in options if entries[key]["practical_eligible"]]
+        strict = [key for key in practical if entries[key]["strict_eligible"]]
+        return min(strict or practical, key=lambda key: entries[key]["primary_request_ms"], default=None)
 
     runs = {n: timing(args.timing, n) for n in ("graph-1", "graph-2", "graph-4")}
     candidates = {key: waves(value) for key, value in runs.items()}
@@ -196,6 +197,7 @@ def freeze(args):
             "graph_sources": {p.as_posix(): hash_file(p) for p in GRAPH_SOURCES},
             "evaluation_sources": {p.as_posix(): hash_file(p) for p in EVALUATION_SOURCES},
             "selection_splits": ["development", "validation"], "quality_hashes": quality_hashes,
+            "backend_selection_rule": "prefer strict-eligible arms, then practical-eligible arms, then minimum median primary request latency",
             "heldout_arms": entries, "graph_finalist": fastest(GRAPH), "quantized_finalist": fastest(QUANTIZED),
             "restoration_sustained_control": closest_restoration,
             "workspace_selection": {"label": scheduler, "workspaces": int(scheduler[-1]),
