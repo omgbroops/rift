@@ -20,7 +20,7 @@ def static_capacity(tokens):
 class StaticDecoder:
     """A serial request workspace. Model weights are borrowed from the original model."""
 
-    def __init__(self, model, capacity, *, graph=True):
+    def __init__(self, model, capacity, *, graph=True, compensate_attention=False):
         cfg = model.config
         if (model.training or cfg.model_type != "qwen2" or cfg.use_sliding_window
                 or model.dtype != torch.bfloat16 or model.device.type != "cuda"
@@ -28,6 +28,7 @@ class StaticDecoder:
                 or cfg.num_attention_heads // cfg.num_key_value_heads > 16):
             raise ValueError("static decoding requires a full-attention BF16 CUDA Qwen2 model")
         self.model = model
+        self.compensate_attention = compensate_attention
         self.capacity = static_capacity(capacity)
         device = model.device
         self.position = torch.zeros(1, device=device, dtype=torch.long)
@@ -69,6 +70,10 @@ class StaticDecoder:
     def norm(module, hidden):
         return rms_norm(hidden, module.weight, module.variance_epsilon)
 
+    def attend(self, query, keys, values, scale):
+        return decode_attention(query, keys, values, self.position, self.scratch, scale,
+                                compensate=self.compensate_attention)
+
     def step(self):
         decoder = self.model.model
         hidden = decoder.embed_tokens(self.token)
@@ -82,7 +87,7 @@ class StaticDecoder:
             q, k = apply_rotary_pos_emb(q, k, cos, sin)
             keys.index_copy_(2, self.position, k)
             values.index_copy_(2, self.position, v)
-            attention = decode_attention(q, keys, values, self.position, self.scratch, attn.scaling)
+            attention = self.attend(q, keys, values, attn.scaling)
             hidden = hidden + attn.o_proj(attention)
             hidden = hidden + layer.mlp(self.norm(layer.post_attention_layernorm, hidden))
         hidden = self.norm(decoder.norm, hidden)

@@ -7,7 +7,7 @@ import triton.language as tl
 @triton.jit
 def _partial(Q, K, V, POSITION, VALUES, MAXIMA, MASSES,
              CAPACITY: tl.constexpr, GROUP: tl.constexpr, DIM: tl.constexpr,
-             SPLITS: tl.constexpr, TILE: tl.constexpr, SCALE: tl.constexpr):
+             SPLITS: tl.constexpr, TILE: tl.constexpr, SCALE: tl.constexpr, COMPENSATE: tl.constexpr):
     split, kv_head = tl.program_id(0), tl.program_id(1)
     position = tl.load(POSITION).to(tl.int32)
     if split * TILE <= position:
@@ -23,7 +23,11 @@ def _partial(Q, K, V, POSITION, VALUES, MAXIMA, MASSES,
         scores = tl.where(tokens[None, :] <= position, scores, -float("inf"))
         maximum = tl.max(scores, axis=1)
         probability = tl.exp2(scores - maximum[:, None])
-        value = tl.dot(probability.to(tl.bfloat16), v)
+        high = probability.to(tl.bfloat16)
+        value = tl.dot(high, v)
+        if COMPENSATE:
+            low = (probability - high.to(tl.float32)).to(tl.bfloat16)
+            value += tl.dot(low, v)
         row = (kv_head * GROUP + heads) * SPLITS + split
         tl.store(MAXIMA + row, maximum, heads < GROUP)
         tl.store(MASSES + row, tl.sum(probability, axis=1), heads < GROUP)
@@ -46,7 +50,7 @@ def _merge(POSITION, VALUES, MAXIMA, MASSES, OUT, SPLITS: tl.constexpr,
     tl.store(OUT + head * DIM + dim, result)
 
 
-def decode_attention(query, keys, values, position, scratch, scale):
+def decode_attention(query, keys, values, position, scratch, scale, *, compensate=False):
     heads, _, dim = query.shape[1:]
     kv_heads, capacity, _ = keys.shape[1:]
     tile = 256
@@ -54,7 +58,8 @@ def decode_attention(query, keys, values, position, scratch, scale):
     output = query.new_empty((1, 1, heads * dim))
     partials, maxima, masses = scratch
     _partial[(splits, kv_heads)](query, keys, values, position, partials, maxima, masses,
-                                 capacity, heads // kv_heads, dim, splits, tile, scale * 1.4426950408889634)
+                                 capacity, heads // kv_heads, dim, splits, tile, scale * 1.4426950408889634,
+                                 compensate)
     _merge[(heads,)](position, partials, maxima, masses, output, splits, dim, tile,
                      triton.next_power_of_2(splits))
     return output
