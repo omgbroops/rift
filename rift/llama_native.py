@@ -239,12 +239,12 @@ class NativeLlama:
 class NativeWorker:
     """Keep the pinned CUDA build and its OpenMP runtime outside the Torch process."""
 
-    def __init__(self, binary_dir, model_path, *, cuda_dir):
+    def __init__(self, binary_dir, model_path, *, cuda_dir, context=CONTEXT):
         self.directory = TemporaryDirectory(prefix="rift-llama-")
         self.logits = Path(self.directory.name) / "logits.npy"
         self.process = subprocess.Popen(
             [sys.executable, "-m", "rift.llama_native", str(binary_dir), str(model_path), str(cuda_dir),
-             str(self.logits)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, encoding="utf-8",
+             str(self.logits), str(context)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, encoding="utf-8",
              env={**os.environ, "PATH": os.pathsep.join((str(binary_dir), str(cuda_dir), os.environ.get("PATH", "")))},
         )
         try:
@@ -292,8 +292,8 @@ class NativeWorker:
         self.close()
 
 
-def serve(binary_dir, model_path, cuda_dir, logits_path):
-    with NativeLlama(binary_dir, model_path, cuda_dir=cuda_dir) as engine:
+def serve(binary_dir, model_path, cuda_dir, logits_path, context=CONTEXT):
+    with NativeLlama(binary_dir, model_path, cuda_dir=cuda_dir, context=int(context)) as engine:
         print(json.dumps({"setup_ms": engine.setup_ms}), flush=True)
         for line in sys.stdin:
             operation, kwargs = json.loads(line)

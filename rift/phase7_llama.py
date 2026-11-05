@@ -55,7 +55,7 @@ def server(binary, gguf, cache_type, *, audit=False, extra_flags=()):
                         sleep(.2)
                 else:
                     raise RuntimeError("llama.cpp server failed to become ready")
-                info = {"version": (version.stdout + version.stderr).strip(), "flags": command[3:],
+                info = {"version": (version.stdout + version.stderr).strip(), "flags": command[3:], "pid": process.pid,
                         "startup_ms": (perf_counter() - start) * 1000}
                 if audit:
                     info["device_memory_before_mib"] = start_memory
