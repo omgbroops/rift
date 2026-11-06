@@ -35,6 +35,8 @@ For both cases the first layer's input RMSNorm, Q/K/V projections on the same no
 
 `RiftEngine` owns one model and a bounded pending queue. Each worker has its own CUDA stream, static cache, graph instance, scratch, and output buffers. Capture happens during setup with private graph pools. Per-request state is written on the owning stream. The worker synchronizes before returning the workspace after completion, cancellation, or a recoverable request failure. The caller receives immutable token IDs. A failed synchronization disables admission. The production modes support one worker or multiple isolated workspaces over shared read-only weights.
 
+The process-wide owner lock also protects Rift's temporary model and attention dispatch changes. Admission validates vocabulary IDs, greedy sampling, output lengths, duplicate active request IDs, and total context before queueing. At capacity the engine rejects admission instead of growing memory without a bound. Shutdown waits for owning workers; cancellation is observed between decode steps and synchronizes outstanding work before reuse. The endpoint bounds simultaneous connections and request bodies. This is a local greedy service with a deliberately small schema. Authentication, public network deployment, persistent session caches, sampling, and distributed scheduling have not been implemented or evaluated.
+
 The loopback service binds to `127.0.0.1` and accepts exactly one of text `prompt` or integer `input_ids` on `POST /generate`. Optional `max_new_tokens`, `request_id`, `stream`, and greedy `temperature: 0` control a request. Text uses the original chat template. Streaming returns newline-delimited JSON with `accepted`, `token`, and `done` events. `GET /health` reports readiness and selected backend. `DELETE /requests/{id}` requests cancellation. Native BF16 is the default. Explicit `--fallback native` handles an unsupported requested graph backend at setup, with the reason in readiness output. Fixed-output generation is exposed separately through the benchmark API. [Serving engine](../rift/serving/engine.py), [loopback endpoint](../rift/serving/server.py), [PyTorch CUDA Graph semantics](https://docs.pytorch.org/docs/stable/notes/cuda.html#cuda-graphs)
 
 ### Shared batched graph investigation
@@ -138,6 +140,25 @@ Higher aggregate parsed-answer counts in some quantized arms coexist with failed
 The source audit compared every element of all 253 GGUF matrices to the original BF16 safetensors, with exact equality throughout. The existing Phase VIII reconstruction inventory covers those same 253 Q8 matrices. Its Q8 file SHA-256 matches the frozen Phase IX model. Relative weight MSE ranges from 0.0000287 to 0.0000902, with median 0.0000307. The inventory and the new execution controls together support examining weight reconstruction and packed arithmetic separately. [Full matrix mapping audit](../experiments/sonion-phase9-weight-mapping.json), [per-matrix reconstruction inventory](../experiments/sonion-phase8-sensitivity.json.gz), [matching Q8 provenance](../experiments/sonion-phase8-quant-timing/q8_0-0.json)
 
 One pinned BF16 worker aborted with a CUDA error after its 70-case progress log, while a CPU-only source audit was active. The cause remains unresolved. An interrupted retry left no completed report and no running experiment process. The subsequent fresh process completed all 120 cases under the frozen configuration. Reported metrics use that complete run. Native ERROR messages and request fingerprints now reach stderr to retain useful detail after a worker abort. Performance trials ran separately from the CPU audit. [Failure and recovery record](../experiments/sonion-phase9-runtime-failure.json)
+
+## Initial fixed-work measurements
+
+The initial two fresh-process blocks give the following medians. Request time includes sampling and output transfer. Decode rate excludes prefill and counts the subsequent output tokens. All eight shapes use fresh caches and the original BF16 precision.
+
+| Input / output tokens | Queued graph request ms | GGUF BF16 request ms | Queued graph decode tok/s | GGUF BF16 decode tok/s |
+|---|---:|---:|---:|---:|
+| 512 / 128 | 2,391.2 | 2,245.8 | 55.06 | 58.83 |
+| 2,048 / 256 | 4,914.6 | 4,817.1 | 55.29 | 57.08 |
+| 4,096 / 128 | 2,937.8 | 2,950.4 | 55.15 | 57.02 |
+| 8,192 / 256 | 6,378.3 | 6,500.1 | 52.59 | 50.98 |
+| 512 / 32 | 614.3 | 623.5 | 58.17 | 57.78 |
+| 512 / 512 | 9,290.2 | 9,053.9 | 55.52 | 57.04 |
+| 512 / 1,024 | 18,449.6 | 17,605.0 | 55.70 | 58.44 |
+| 8,192 / 512 | 11,006.0 | 11,161.4 | 53.75 | 52.79 |
+
+Across the four primary shapes the paired request ratio is 0.993×, with a 95% bootstrap interval of 0.938–1.030×. The compensated graph is 0.985×, interval 0.928–1.051×. Neither establishes a queued request advantage over pinned GGUF BF16 in these trials. The ordinary graph's prefill/engine TTFT medians are 82.8/83.3, 298.6/299.4, 627.3/628.4, and 1,515.9/1,517.3 ms in primary shape order. GGUF BF16 gives 85.1/85.8, 340.7/341.2, 720.7/721.5, and 1,496.9/1,497.8 ms. Fixed-work TTFT here has no prior queued request. Serving TTFT additionally includes admission delay. [Initial graph trials](../experiments/sonion-phase9-timing/graph-1-a.json), [second graph process](../experiments/sonion-phase9-timing/graph-1-b.json), [matched BF16 control](../experiments/sonion-phase9-timing/llama-4-a.json), [second BF16 process](../experiments/sonion-phase9-timing/llama-4-b.json)
+
+Late sustained Q8 measurements were slower than the initial block. For example, the 512/128 Q8 request took 1,543.9 ms, compared with 1,366.9 and 1,297.9 ms initially. Idle device memory increased from approximately 2,800 to 4,350 MiB. The recorded driver and GPU remained the same; the cause of the environmental change is unresolved. A separate plan reserves two counterbalanced fresh BF16 and queued-graph reference processes for the later supplementary comparisons. Candidate choice, quality thresholds, and held-out data remain frozen. Results from the two time periods must be identified when interpreting a speed ratio. [Late reference plan](../experiments/sonion-phase9-late-plan.json), [sustained Q8 timing](../experiments/sonion-phase9-timing/q8-sustained-a.json), [sustained family-restoration timing](../experiments/sonion-phase9-timing/q8-family-sustained-a.json)
 
 ## Reproduction
 
