@@ -109,6 +109,32 @@ The compensated graph passed the practical held-out gate and retained all design
 
 Pinned llama.cpp BF16 retained all designated answers but exceeded the practical NLL limit on Qasper `43279ddf…`, at +0.4671. Standard Q8_0 retained them as well and exceeded practical numerical limits on four cases. Its worst KL was 0.1002 and worst NLL increase was +0.5358, with 45 decoded responses changed. Two failures were synthetic handoff-policy cases and two were Qasper cases. The Qasper `43279ddf…` failure already appeared in BF16 GGUF. Its additional Q8 NLL change was approximately +0.0687 relative to that runtime, which distinguishes baseline drift from the total change against original PyTorch. [BF16 control](../experiments/sonion-phase9-quality-v2/llama-bf16-heldout.json.gz), [Q8 control](../experiments/sonion-phase9-quality-v2/q8-heldout.json.gz)
 
+| Held-out arm | Practical numerical breaches / 120 | Lost designated answers / 40 | Worst forced KL | Worst NLL increase | p95 NLL increase | Changed decoded responses |
+|---|---:|---:|---:|---:|---:|---:|
+| Ordinary graph | 0 | 0 | 0.00497 | +0.01678 | +0.00811 | 27 |
+| Compensated graph | 0 | 0 | 0.00209 | +0.06093 | +0.00995 | 21 |
+| llama.cpp BF16 | 1 | 0 | 0.02517 | +0.46709 | +0.11536 | 34 |
+| Q8_0 | 4 | 0 | 0.10022 | +0.53576 | +0.14671 | 45 |
+| Ranked restoration | 5 | 1 | 0.09554 | +0.57700 | +0.13756 | 42 |
+| Same-size seeded alternative | 7 | 0 | 0.09779 | +0.55856 | +0.17204 | 48 |
+| Attention output family | 5 | 0 | 0.11644 | +0.61399 | +0.17950 | 49 |
+| Four whole layers | 5 | 0 | 0.03443 | +0.59171 | +0.17894 | 38 |
+| Tied embedding and head | 5 | 1 | 0.10665 | +0.67748 | +0.13712 | 44 |
+| Q6_K | 12 | 1 | 0.21159 | +1.33280 | +0.38050 | 63 |
+
+Every tested restoration had a larger held-out NLL maximum than standard Q8_0. The family restoration's development improvement reversed on held-out inputs. The scalar KL maximum also increased from 0.10022 to 0.11644. Whole-layer restoration reduced the KL maximum but still increased the NLL maximum and left five practical numerical breaches. The predefined quality decision therefore rejects all quantized arms. The table includes controls that failed selection, as reserved before final evaluation. [Complete per-case quality outputs](../experiments/sonion-phase9-quality-v2)
+
+| Task and metric | Original Torch | Ordinary graph | GGUF BF16 | Q8_0 | Family restoration | Q6_K |
+|---|---:|---:|---:|---:|---:|---:|
+| GSM8K parsed correct / 24 | 12 | 12 | 14 | 15 | 17 | 17 |
+| HumanEval passes / 22 | 8 | 8 | 8 | 8 | 8 | 9 |
+| Synthetic code tracing correct / 6 | 0 | 0 | 0 | 0 | 0 | 0 |
+| Synthetic ordering correct / 6 | 0 | 0 | 0 | 0 | 0 | 0 |
+| Qasper mean F1 / 16 cases | 0.3222 | 0.3222 | 0.3225 | 0.3284 | 0.3284 | 0.2635 |
+| MultiFieldQA mean F1 / 10 cases | 0.4140 | 0.4148 | 0.3945 | 0.3945 | 0.4140 | 0.3995 |
+
+Higher aggregate parsed-answer counts in some quantized arms coexist with failed numerical limits and individual losses. Three designated-answer regressions illustrate the grading scope. Ranked restoration changed GSM8K/1182 from a parseable `#### 1800` answer to a correct boxed `1800` after the words `#### Final Answer`, which the frozen parser rejects. Tied-head restoration's GSM8K/322 response contained the correct intermediate value `9` but reached its cap before completing the requested answer. Q6_K changed Qasper `65e11f98…` from `English-German dataset` to `Multi30K`, moving the benchmark answer F1 from 1 to 0. These are recorded respectively as format, completion, and benchmark answer losses. Q6_K also exceeded the Qasper domain mean F1 budget, with a decrease of about 0.0587. The raw text and scores remain available for review. [Ranked case](../experiments/sonion-phase9-quality-v2/q8-ranked-heldout.json.gz), [tied-head case](../experiments/sonion-phase9-quality-v2/q8-tied-head-heldout.json.gz), [Q6 cases](../experiments/sonion-phase9-quality-v2/q6-heldout.json.gz)
+
 The source audit compared every element of all 253 GGUF matrices to the original BF16 safetensors, with exact equality throughout. The existing Phase VIII reconstruction inventory covers those same 253 Q8 matrices. Its Q8 file SHA-256 matches the frozen Phase IX model. Relative weight MSE ranges from 0.0000287 to 0.0000902, with median 0.0000307. The inventory and the new execution controls together support examining weight reconstruction and packed arithmetic separately. [Full matrix mapping audit](../experiments/sonion-phase9-weight-mapping.json), [per-matrix reconstruction inventory](../experiments/sonion-phase8-sensitivity.json.gz), [matching Q8 provenance](../experiments/sonion-phase8-quant-timing/q8_0-0.json)
 
 One pinned BF16 worker aborted with a CUDA error after its 70-case progress log, while a CPU-only source audit was active. The cause remains unresolved. An interrupted retry left no completed report and no running experiment process. The subsequent fresh process completed all 120 cases under the frozen configuration. Reported metrics use that complete run. Native ERROR messages and request fingerprints now reach stderr to retain useful detail after a worker abort. Performance trials ran separately from the CPU audit. [Failure and recovery record](../experiments/sonion-phase9-runtime-failure.json)
