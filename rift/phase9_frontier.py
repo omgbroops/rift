@@ -240,18 +240,35 @@ def evaluate(args):
     concurrent = ("q8-serving", f"{policy['restoration_sustained_control']}-serving",
                   "graph-compensated-serving-1", "graph-compensated-serving-2", "graph-compensated-serving-4")
     sustained = ("q8-sustained", f"{policy['restoration_sustained_control']}-sustained")
-    labels = ["graph-1", "graph-2", "graph-4", "graph-isolated", "graph-compensated", "native", "llama-4", *QUANTIZED, "q6", *concurrent, *sustained]
+    labels = ["graph-1", "graph-2", "graph-4", "graph-isolated", "graph-compensated", "native", "llama-4",
+              "graph-late", "llama-late", *QUANTIZED, "q6", *concurrent, *sustained]
     reports = {label: timing(args.timing, label) for label in labels}
     request_pairs = {label: pairs(reports["llama-4"], values) for label, values in reports.items() if label != "llama-4"}
     isolation = {label: serial_agreement(reports["graph-1"], reports[label]) for label in ("graph-1", "graph-2", "graph-4")}
     upstream = {"llama-4": fixed_prefix_agreement(reports["llama-4"], reports["llama-4"])}
     for name in ("q8", policy["restoration_sustained_control"]):
         upstream[f"{name}-serving"] = fixed_prefix_agreement(reports[name], reports[f"{name}-serving"])
+    late_fixed = {name: pairs(reports["llama-late"], reports[name])
+                  for name in ("graph-late", "graph-isolated", *sustained)}
+    late_waves = {name: reports[name] for name in ("q8-serving", f"{policy['restoration_sustained_control']}-serving")}
+    for name in ("native", "graph-4"):
+        path = args.timing / f"{name}-b.json"
+        late_waves[name] = [json.loads(path.read_text(encoding="utf-8"))] if path.exists() else []
     axes = {label: (policy["heldout_arms"][label]["primary_request_ms"], row["practical"]["worst_kl"],
                     row["practical"]["worst_nll_delta"], len(row["practical"]["lost_dense_correct"]))
             for label, row in quality.items()}
     return {"reservation_sha256": hash_file(args.reservation), "quality": quality,
+            "deployment": {"default_backend": "native", "graph_candidate": policy["graph_finalist"],
+                           "graph_selection_strict_pass": policy["heldout_arms"][policy["graph_finalist"]]["strict_eligible"]
+                               if policy["graph_finalist"] else False,
+                           "graph_explicit_opt_in": bool(policy["graph_finalist"] and quality[policy["graph_finalist"]]["practical_pass"]),
+                           "quantized_candidate": policy["quantized_finalist"]},
             "matched_request_speedups_vs_gguf_bf16": {key: row for key, row in request_pairs.items() if row},
+            "late_matched_request_speedups_vs_gguf_bf16": {key: row for key, row in late_fixed.items() if row},
+            "late_matched_serving_vs_gguf_bf16": {key: row for key, values in late_waves.items()
+                                                 if (row := wave_pairs(reports["llama-late"], values))},
+            "late_standalone_vs_queued_graph": {"output_agreement": fixed_token_agreement(reports["graph-isolated"], reports["graph-late"]),
+                                               "speedup": pairs(reports["graph-late"], reports["graph-isolated"])},
             "matched_serving_vs_gguf_bf16": {key: value for key in ("graph-1", "graph-2", "graph-4", "native", *concurrent)
                                             if (value := wave_pairs(reports["llama-4"], reports[key]))},
             "matched_serving_vs_serial_graph": {key: wave_pairs(reports["graph-1"], reports[key])

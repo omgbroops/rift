@@ -1,0 +1,19 @@
+{
+  "reason": "The late Q8 512/128 request was 1543.86 ms versus 1297.86 and 1366.92 ms in the initial blocks. Idle device memory rose from about 2,800 to 4,350 MiB. Add contemporary references for the late supplementary comparisons.",
+  "reservation_sha256": "3819b53aabd18c714ea9f9a7d004e2786ee8b1b41d11b570691e51785de2ba60",
+  "orders": {
+    "a": [
+      "llama-late",
+      "graph-late"
+    ],
+    "b": [
+      "graph-late",
+      "llama-late"
+    ]
+  },
+  "seeds": {
+    "a": 97153,
+    "b": 97154
+  },
+  "scope": "Performance validation only. Original selection and quality gates remain frozen. Both controls use all eight fixed shapes. The BF16 control also runs four-slot HTTP load waves."
+}
