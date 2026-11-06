@@ -15,5 +15,19 @@
     "temperature_c": 53
   },
   "system_event_query": "No Display, nvlddmkm or WHEA event returned for the preceding 15 minutes.",
-  "recovery": "Retry the same frozen evaluator and model in a fresh process after the CPU-only audit completed. Print native ERROR log messages to stderr so a repeated failure retains its CUDA detail."
+  "recovery": "Retry the same frozen evaluator and model in a fresh process after the CPU-only audit completed. Print native ERROR log messages to stderr so a repeated failure retains its CUDA detail.",
+  "resume_observation": {
+    "at_utc": "2026-11-06T04:05:44.424074+00:00",
+    "prior_session": 4418,
+    "observation": "Execution session missing, no Rift Python or llama-server process in OS inventory, and no completed GGUF held-out artifact.",
+    "action": "Fresh third launch with durable stdout and stderr log. Numerical configuration remains frozen."
+  },
+  "recovery_result": {
+    "attempt": 3,
+    "completed_cases": 120,
+    "completed_report_sha256": "6392fd942756ed6eb9d863cae2ddc1504a7dd58e47649328aae856e9d0391dec",
+    "at_utc": "2026-11-06T04:15:07.748261+00:00",
+    "log": "C:/Users/Eric Qin/rift-lab/phase9/llama-bf16-heldout-attempt3.log",
+    "numerical_configuration": "Same frozen BF16 GGUF, BF16 KV, original evaluator and reference files."
+  }
 }
