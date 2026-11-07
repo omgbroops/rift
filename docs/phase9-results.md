@@ -162,6 +162,14 @@ Late sustained Q8 measurements were slower than the initial block. For example, 
 
 The app execution session ended again before the remaining serving block completed. On November 6, both execution handles were absent and no experiment process remained. The completed earlier Q8 serving run and the one-wave partial family run are retained in a separate directory. Both quantized serving arms are repeated in the current block, with two additional counterbalanced fixed-work processes for native PyTorch, Q8, and the family restoration. Current paired ratios use these rechecks with the current BF16 reference. Earlier sustained timings remain separate. The initial comparisons use the November 4–5 block. Native serving confirmation is reported by launch because its two runs span the interruption. This limits comparisons across dates, even with unchanged token schedules and software. [Interruption and recovery plan](../experiments/sonion-phase9-timing-recovery.json), [preserved earlier and partial serving runs](../experiments/sonion-phase9-interrupted-timing)
 
+## Deployment policy and research scope
+
+The original native PyTorch BF16 path remains the default. The ordinary graph is available through explicit backend selection under the practical quality tier. Its held-out strict pass does not erase the strict development failures or establish numerical identity across inputs. Compensation remains an experimental control. The multiple-workspace service uses the same batch-one mathematics as the quality-tested decoder; the shared batched prototype remains outside the selected policy.
+
+No Q8 restoration qualifies for deployment. Development evidence supported measuring the attention-output family control, but independent evaluation rejected its apparent recovery. A larger trained correction would need an identifiable error mechanism and a measured advantage over precision restoration. The current mixed-sign, runtime-dependent errors and unsuccessful independent restoration results give insufficient support for that step. There are no trained correction parameters, correction GEMMs, or correction-training costs in the serving path. Training and calibration examples remain reserved for a separately justified follow-up.
+
+The serving implementation and numerical investigation extend Rift's own code. Tensor restoration uses established mixed-precision allocation and upstream GGUF operators. This work demonstrates an implementation and a controlled negative recovery result. It makes no claim of a new quantization algorithm. The batched throughput result motivates further independent quality work, and the operator probe motivates studying reduction fidelity and execution shape together.
+
 ## Reproduction
 
 Use the Phase VIII Sonion environment and exact weight files. HumanEval scoring additionally needs Ubuntu WSL with `python3`, `bwrap`, and `timeout`. The loopback benchmark uses `psutil` for the pinned server's CPU utilization. Run from the repository root. These commands write experiment outputs to a separate Phase IX directory. [Pinned Phase VIII environment and weight preparation](phase8-results.md#reproduction)
@@ -250,6 +258,23 @@ foreach ($run in 'a','b') {
         & $py -m rift.phase9_benchmark @base @data @native --gguf $gguf[$arm] --label "$arm-serving" --workspaces 4 --seed $seed --repeats 1 --waves-only --output "$d/timing/$arm-serving-$run.json"
     }
     [array]::Reverse($quant)
+}
+& $py -m rift.phase9_benchmark @base @data --backend graph --workspaces 4 --label graph-4 --seed 97153 --repeats 1 --waves-only --output "$d/timing/graph-4-b.json"
+foreach ($run in 'a','b') {
+    $seed = if ($run -eq 'a') {97153} else {97154}
+    $order = if ($run -eq 'a') {@('native','q8','q8-family')} else {@('q8-family','q8','native')}
+    foreach ($arm in $order) {
+        $extra = if ($arm -eq 'native') { @('--backend','native','--quick') } else { $native + @('--gguf',$gguf[$arm]) }
+        & $py -m rift.phase9_benchmark @base @data @extra --label "$arm-recheck" --seed $seed --repeats 1 --fixed-only --output "$d/timing/$arm-recheck-$run.json"
+    }
+}
+foreach ($run in 'a','b') {
+    $seed = if ($run -eq 'a') {97153} else {97154}
+    $order = if ($run -eq 'a') {@('llama-late','graph-late')} else {@('graph-late','llama-late')}
+    foreach ($arm in $order) {
+        $extra = if ($arm -eq 'llama-late') { $native + @('--gguf',$bf16,'--workspaces','4') } else { @('--backend','graph','--fixed-only') }
+        & $py -m rift.phase9_benchmark @base @data @extra --label $arm --seed $seed --repeats 1 --output "$d/timing/$arm-$run.json"
+    }
 }
 if ($policy.graph_finalist -eq 'graph-compensated') {
     foreach ($count in @(1,[int]$policy.workspace_selection.workspaces) | Select-Object -Unique) {
