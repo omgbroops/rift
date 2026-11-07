@@ -2,6 +2,7 @@
 
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
 import torch
@@ -23,8 +24,8 @@ RETROSPECTIVE = ("phase8/heldout/coding/2", "phase8/heldout/coding/3", "phase8/h
                  "phase8/heldout/retrieval/0")
 
 
-def delta(actual, reference):
-    x, y = actual.float(), reference.float()
+def delta(actual, reference, *, dtype=torch.float32):
+    x, y = actual.to(dtype), reference.to(dtype)
     error = (x - y).square().mean()
     return {"nmse": float(error / y.square().mean().clamp_min(1e-30)),
             "max_abs": float((x-y).abs().max()), "changed_fraction": float((x != y).float().mean())}
@@ -92,9 +93,10 @@ def divergent(a, b):
     return {"step": min(len(a), len(b)), "different_stop": True} if len(a) != len(b) else None
 
 
-def stages(model, decoder, ids, prefix):
+def stages(model, decoder, ids, prefix, *, attention_repeats=0):
     """Compare operators on the native incoming hidden state at each layer."""
-    start = prefill(model, ids)
+    with torch.profiler.profile(activities=[torch.profiler.ProfilerActivity.CPU]) as prefill_profile:
+        start = prefill(model, ids)
     cache = start.past_key_values
     for forced in prefix[:-1]:
         model(input_ids=ids.new_tensor([[forced]]), past_key_values=cache, use_cache=True, logits_to_keep=1)
@@ -117,8 +119,59 @@ def stages(model, decoder, ids, prefix):
                  "layer": layer}
         hooks.extend((module, hook(index, name)) for name, module in parts.items())
     hooks.extend(((model.model.norm, hook(-1, "norm")), (model.lm_head, hook(-1, "logits"))))
-    with capture_hooks(hooks):
+    rotary_values = []
+    repeated_attention = []
+    original_sdpa = torch.nn.functional.scaled_dot_product_attention
+
+    def capture_rotary(*args, **kwargs):
+        values = apply_rotary_pos_emb(*args, **kwargs)
+        rotary_values.append(tuple(value.clone() for value in values))
+        return values
+
+    def capture_attention(*args, **kwargs):
+        original_flag = torch.backends.cudnn.deterministic
+        original_global = torch.are_deterministic_algorithms_enabled()
+        original_warn = torch.is_deterministic_algorithms_warn_only_enabled()
+        measurements = {}
+        first = None
+        try:
+            for name, flag, global_flag in (("configured", original_flag, original_global),
+                                            ("cudnn_deterministic", True, original_global),
+                                            ("global_deterministic", True, True)):
+                torch.backends.cudnn.deterministic = flag
+                torch.use_deterministic_algorithms(global_flag, warn_only=original_warn if not global_flag else False)
+                try:
+                    with torch.profiler.profile(activities=[torch.profiler.ProfilerActivity.CPU]) as profile:
+                        values = [original_sdpa(*args, **kwargs) for _ in range(attention_repeats)]
+                except RuntimeError as error:
+                    if name == "configured" or not any(word in str(error).lower() for word in ("determin", "available kernel", "backend")):
+                        raise
+                    measurements[name] = {"global_deterministic": global_flag, "error": str(error)}
+                    continue
+                if first is None:
+                    first = values[0]
+                measurements[name] = {
+                    "cudnn_deterministic": flag,
+                    "global_deterministic": global_flag,
+                    "exact_repeats": sum(torch.equal(value, values[0]) for value in values),
+                    "calls": len(values),
+                    "maximum_repeat_difference": max(delta(value, values[0])["max_abs"] for value in values),
+                    "first_vs_configured": delta(values[0], first),
+                    "operators": {event.key: event.count for event in profile.key_averages() if "scaled_dot_product" in event.key},
+                }
+        finally:
+            torch.backends.cudnn.deterministic = original_flag
+            torch.use_deterministic_algorithms(original_global, warn_only=original_warn)
+        repeated_attention.append(measurements)
+        return first
+
+    attention_patch = patch("torch.nn.functional.scaled_dot_product_attention", capture_attention) if attention_repeats else patch.object(torch.nn.functional, "scaled_dot_product_attention", original_sdpa)
+    with capture_hooks(hooks), patch("transformers.models.qwen2.modeling_qwen2.apply_rotary_pos_emb", capture_rotary), attention_patch:
         model(input_ids=token, past_key_values=cache, use_cache=True, logits_to_keep=1)
+    if len(rotary_values) != len(model.model.layers):
+        raise RuntimeError("the probe did not capture every native rotary operation")
+    if attention_repeats and len(repeated_attention) != len(model.model.layers):
+        raise RuntimeError("the probe did not repeat every native attention operation")
     cosine, sine = model.model.rotary_emb(model.model.embed_tokens(token), decoder.position[None])
     records = []
     for index, layer in enumerate(model.model.layers):
@@ -135,6 +188,8 @@ def stages(model, decoder, ids, prefix):
         v64 = values[:, :, :position+1].repeat_interleave(heads, dim=1).double()
         scores = (rq.double() @ k64.transpose(-1, -2)) * attn.scaling
         p64 = scores.softmax(-1)
+        scores32 = (rq.float() @ k64.float().transpose(-1, -2)) * attn.scaling
+        p32 = scores32.softmax(-1)
         oracle = (p64 @ v64).reshape(1, 1, -1)
         rounded = (p64.bfloat16().double() @ v64).reshape_as(oracle)
         selected = decode_attention(rq, keys, values, decoder.position, decoder.scratch, attn.scaling)
@@ -149,8 +204,13 @@ def stages(model, decoder, ids, prefix):
                                                     for name in ("q", "k", "v")},
                         "qkv_same_norm": {name: delta(getattr(attn, name + "_proj")(native_norm), captured[index, name][1])
                                             for name in ("q", "k", "v")},
+                        "rope_query": delta(rq, rotary_values[index][0]),
+                        "rope_key": delta(rk, rotary_values[index][1]),
                         "rope_key_write": delta(rk, cache.layers[index].keys[:, :, -1:]),
                         "value_write": delta(v, cache.layers[index].values[:, :, -1:]),
+                        "explicit_fp32_scores_to_fp64": delta(scores32, scores, dtype=torch.float64),
+                        "explicit_fp32_softmax_to_fp64": delta(p32, p64, dtype=torch.float64),
+                        "probability_bf16_rounding_to_fp64": delta(p64.bfloat16(), p64, dtype=torch.float64),
                         "oracle_probability_rounding": delta(rounded, oracle),
                         "native_attention_to_fp64": delta(native_attention, oracle),
                         "triton_attention_to_fp64": delta(selected, oracle),
@@ -159,14 +219,19 @@ def stages(model, decoder, ids, prefix):
                         "compensated_attention_to_fp64": delta(compensated, oracle),
                         "native_attention_after_bf16_round": delta(native_attention, oracle.bfloat16()),
                         "attention_output": delta(attn.o_proj(selected), native_out),
+                        "attention_output_same_state": delta(attn.o_proj(native_attention), native_out),
                         "attention_residual_same_state": delta(original + native_out, residual),
                         "post_norm": delta(rms_norm(residual, layer.post_attention_layernorm.weight,
                                                      layer.post_attention_layernorm.variance_epsilon), post),
                         "swiglu": delta(layer.mlp.act_fn(gate) * up, active),
+                        "gate_same_state": delta(layer.mlp.gate_proj(post), gate),
+                        "up_same_state": delta(layer.mlp.up_proj(post), up),
                         "down_same_state": delta(layer.mlp.down_proj(active), down),
                         "ffn_residual_same_state": delta(residual + down, captured[index, "layer"][1])})
     norm_input, normalized = captured[-1, "norm"]
     return {"position": position, "layers": records,
+            "prefill_attention_operators": {event.key: event.count for event in prefill_profile.key_averages() if "scaled_dot_product" in event.key},
+            "same_tensor_attention_repeats": repeated_attention,
             "final_norm": delta(rms_norm(norm_input, model.model.norm.weight, model.model.norm.variance_epsilon), normalized),
             "logits_same_state": delta(model.lm_head(normalized), captured[-1, "logits"][1])}
 
@@ -212,9 +277,37 @@ def run(args):
     return {"provenance": provenance(args.model), "retrospective": result}
 
 
+@torch.inference_mode()
+def run_stages(args):
+    _, _, tokens = frozen(args)
+    model = load_model(args.model)
+    capacity = max(len(tokens[k]["prompt"]) for k in RETROSPECTIVE) + 32
+    prior_tf32 = torch.backends.cuda.matmul.allow_tf32
+    torch.backends.cuda.matmul.allow_tf32 = False
+    result = {}
+    try:
+        with install_ffn(model), _dispatch("dense", SimpleNamespace(sdpa_mode="cudnn")):
+            decoder = StaticDecoder(model, capacity, graph=False)
+            for name in RETROSPECTIVE[:2]:
+                data = tokens[name]
+                ids = torch.tensor([data["prompt"]], device=model.device)
+                result[name] = stages(model, decoder, ids, data["reference"][:-1] or data["reference"],
+                                      attention_repeats=args.attention_repeats)
+                print(name, flush=True)
+    finally:
+        torch.backends.cuda.matmul.allow_tf32 = prior_tf32
+    return {"provenance": provenance(args.model), "tf32_disabled_for_probe": True,
+            "scope": "Explicit same-state FP32 score/softmax and FP64 oracle; vendor internal probabilities are not exposed.",
+            "retrospective": result}
+
+
 if __name__ == "__main__":
     parser = arguments(__doc__)
     parser.add_argument("--references", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--stages-only", action="store_true")
+    parser.add_argument("--attention-repeats", type=int, default=0)
     args = parser.parse_args()
-    save(args.output, run(args))
+    if args.attention_repeats and (not args.stages_only or not 2 <= args.attention_repeats <= 32):
+        parser.error("attention repeats require --stages-only and 2–32 calls")
+    save(args.output, run_stages(args) if args.stages_only else run(args))
