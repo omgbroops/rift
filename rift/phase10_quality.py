@@ -86,7 +86,7 @@ def forced_batch(model, decoder, jobs, *, placements=None, poison=False):
 
 
 @torch.inference_mode()
-def generated_batch(model, decoder, jobs, *, placements=None, poison=False, fixed=False):
+def generated_batch(model, decoder, jobs, *, placements=None, poison=False, fixed=False, trace=None):
     """Natural generation through the same batched operator used by forced_batch."""
     order = list(range(decoder.batch)) if placements is None else list(placements)
     if sorted(order) != list(range(decoder.batch)):
@@ -118,6 +118,8 @@ def generated_batch(model, decoder, jobs, *, placements=None, poison=False, fixe
                 del fresh
         if not active:
             continue
+        if trace is not None:
+            trace.append({"slots": sorted(active), "positions": decoder.position.tolist()})
         decoder.advance()
         values = decoder.token[:, 0].tolist()
         for slot, (index, cap) in list(active.items()):
@@ -169,6 +171,8 @@ def run(args):
             group = cases[split][:args.limit] if args.limit else cases[split]
             result = {"backend": args.backend, "batch": args.batch, "graph": not args.eager,
                       "label": args.label, "split": split, "manifest_sha256": hash_file(args.manifest),
+                      "poison": args.poison, "group_size": 2*args.batch+1,
+                      "sources": {p: hash_file(Path(p)) for p in FROZEN_SOURCES},
                       "rows": [], "device_before": device_state()}
             decoder = None
             baseline = None
@@ -189,14 +193,20 @@ def run(args):
                                    "allocated_bytes": torch.cuda.memory_allocated()-before}
             eos = model.generation_config.eos_token_id
             eos = {eos} if isinstance(eos, int) else set(eos or ())
-            for begin in range(0, len(group), args.batch if decoder else 1):
-                selected = group[begin:begin+args.batch] if decoder else group[begin:begin+1]
+            stride = 2*args.batch+1 if decoder else 1
+            for begin in range(0, len(group), stride):
+                selected = group[begin:begin+stride]
                 if decoder:
                     jobs = [(inputs[c.case_id]["prompt"], inputs[c.case_id]["reference"]) for c in selected]
-                    forced, states = forced_batch(model, decoder, jobs, poison=args.poison)
+                    rotation = (begin//stride) % args.batch
+                    placements = [(slot+rotation) % args.batch for slot in range(args.batch)]
+                    forced, states = forced_batch(model, decoder, jobs, placements=placements, poison=args.poison)
+                    generation_states = []
                     generated = generated_batch(model, decoder,
-                        [(inputs[c.case_id]["prompt"], c.max_new_tokens) for c in selected], poison=args.poison)
-                    result.setdefault("active_state_schedules", []).append({"first_case": begin, "states": states})
+                        [(inputs[c.case_id]["prompt"], c.max_new_tokens) for c in selected],
+                        placements=placements, poison=args.poison, trace=generation_states)
+                    result.setdefault("active_state_schedules", []).append({"first_case": begin,
+                        "placements": placements, "forced_states": states, "generation_states": generation_states})
                 for j, case in enumerate(selected):
                     index = begin+j
                     data = inputs[case.case_id]
