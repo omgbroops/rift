@@ -1,0 +1,157 @@
+{
+  "checked_at_utc": "2026-11-07T22:42:10.286228+00:00",
+  "base_commit": "315f6b5f9ab5c2c586ea0c6483b55c81bec472f9",
+  "code_commit": "53481c59bf82883ced9cc4cb91bbe8f7a1c68917",
+  "test_source_sha256": {
+    "tests\\test_phase9_serving.py": "ce5ae97552cc429242dd95b61713de4bfc12ee9029a6e845595584fc8d31b0e4",
+    "tests\\test_phase9_data.py": "b5e01fee111c48b3e7e881d8cdab10cc4656aeb5750ae36ee0d07bdced8f3e69"
+  },
+  "reservation_sha256": "3819b53aabd18c714ea9f9a7d004e2786ee8b1b41d11b570691e51785de2ba60",
+  "manifest_sha256": "5c8db09e3c8972ce8546196b14a6afdb719122c387c78cd4f0007c7a90bb95f6",
+  "frozen_source_hashes_match": {
+    "rift/phase8_graph.py": "845e3c4700f28525170bb1033a55fdf06515bd7391c0920e4d22b13535ae39c4",
+    "rift/kernels/decode_attention.py": "beb946f3ee09eed66383f8d91056c386ee70c69d86b6f45c89875797d752ad66",
+    "rift/serving/engine.py": "100c50964c3846e3adbc68144348f9a84cc52e6a8ef1cc458955c897b85da98b",
+    "rift/phase9_data.py": "1e63800c032e4c4aa91f90665931b3393d063bfc148620c2d7feaf15c69390c2",
+    "rift/phase9_quality.py": "58e1737e63a338294e79ba96261dc8e87e111febfe679f30bb93052b09b4783e",
+    "rift/phase9_code_grade.py": "87b4f705b43628f48ee2c30335675e3ba78ffec89b98db939ea2503be5069626"
+  },
+  "frozen_quality_dependencies_match": {
+    "rift/phase9_parity.py:rows": true,
+    "rift/phase9_parity.py:stock": true,
+    "rift/phase9_q8.py:torch_greedy": true
+  },
+  "original_tests_and_experiments_preserved": true,
+  "quality": {
+    "graph": {
+      "cases": 120,
+      "finite": true,
+      "practical_numerical_failures": 0,
+      "strict_pass": true,
+      "practical_pass": true
+    },
+    "graph-compensated": {
+      "cases": 120,
+      "finite": true,
+      "practical_numerical_failures": 0,
+      "strict_pass": false,
+      "practical_pass": true
+    },
+    "llama-bf16": {
+      "cases": 120,
+      "finite": true,
+      "practical_numerical_failures": 1,
+      "strict_pass": false,
+      "practical_pass": false
+    },
+    "q6": {
+      "cases": 120,
+      "finite": true,
+      "practical_numerical_failures": 12,
+      "strict_pass": false,
+      "practical_pass": false
+    },
+    "q8": {
+      "cases": 120,
+      "finite": true,
+      "practical_numerical_failures": 4,
+      "strict_pass": false,
+      "practical_pass": false
+    },
+    "q8-ranked": {
+      "cases": 120,
+      "finite": true,
+      "practical_numerical_failures": 5,
+      "strict_pass": false,
+      "practical_pass": false
+    },
+    "q8-family": {
+      "cases": 120,
+      "finite": true,
+      "practical_numerical_failures": 5,
+      "strict_pass": false,
+      "practical_pass": false
+    },
+    "q8-layers": {
+      "cases": 120,
+      "finite": true,
+      "practical_numerical_failures": 5,
+      "strict_pass": false,
+      "practical_pass": false
+    },
+    "q8-random": {
+      "cases": 120,
+      "finite": true,
+      "practical_numerical_failures": 7,
+      "strict_pass": false,
+      "practical_pass": false
+    },
+    "q8-tied-head": {
+      "cases": 120,
+      "finite": true,
+      "practical_numerical_failures": 5,
+      "strict_pass": false,
+      "practical_pass": false
+    }
+  },
+  "fully_warmed_serving": {
+    "graph-4-warm-a": {
+      "waves": 12,
+      "warmup_combinations": 16,
+      "sha256": "7559b6187ac1beb12547739558979302a6f937d3ed4d0d46f157e32bf8e800d8"
+    },
+    "graph-4-warm-b": {
+      "waves": 12,
+      "warmup_combinations": 16,
+      "sha256": "7db7cfc6618a5cc37eb4f4d7ac71e851a8d8f72ef2b0d4a11e4ea9febd5fd855"
+    },
+    "llama-warm-a": {
+      "waves": 8,
+      "warmup_combinations": 16,
+      "sha256": "57a981ffc24f03dbd5b9d2711144936d810be39ef02eebb7a9defeb37de5d7f0"
+    },
+    "llama-warm-b": {
+      "waves": 8,
+      "warmup_combinations": 16,
+      "sha256": "3b68e7e348b265b4fa2d4cf5cef20cf16f2a1cff0850f1fd357daaf90286814f"
+    }
+  },
+  "serial_agreement": {
+    "graph-1": {
+      "matched_serial": 90,
+      "compared": 90
+    },
+    "graph-2": {
+      "matched_serial": 90,
+      "compared": 90
+    },
+    "graph-4": {
+      "matched_serial": 90,
+      "compared": 90
+    },
+    "graph-4-warm": {
+      "matched_serial": 90,
+      "compared": 90
+    }
+  },
+  "weight_sha256": {
+    "model-00001-of-00002.safetensors": "67347b23fb4165b652eb6611f5e1f2a06dfcddba8e909df1b2b0b1857bee06c2",
+    "model-00002-of-00002.safetensors": "a40d941d0e7e0b966ad8b62bb6d6b7c88cce1299197b599d9d0a4ce59aabfc1d",
+    "llama-bf16": "3d16c70dbda04383c48a09c5fb8ee0b4862676ef401d501c7339e7012736ff49",
+    "q8": "4f997d738f7e70aa595b3e882fb395b952fffcdd4aa977973347432173f917e1",
+    "q6": "c5b8ea27a8afcca13172d0ea98aa0c035ffc0511852243ff3b6253e701ec4661",
+    "q8-ranked": "9953461bf4bc95660829ade75353e3c91d0f29287d4b51a32a35f6025e5cf3bb",
+    "q8-family": "70f2bfbbda867854d8fe0b040f68a5c7d812a7a556e4e074f68b74a3dc0a433f",
+    "q8-layers": "b81556643ed44f1fc7583f939626409b2fe59d8d3a164b9ecf6e008cdcb24478",
+    "q8-random": "9a810ae3b9ed1a013e8ac4d63464ae655b6e45fdd8d1c77bfa52e51566ea4905",
+    "q8-tied-head": "bc29fa1617c63039df262cac4255cdd70d4dbc7a544f1b7e1a21fb13aa24849a"
+  },
+  "checkout_fingerprints_verified": 9,
+  "report_local_links_checked": 107,
+  "tests": {
+    "passed": 140,
+    "subtests_passed": 78,
+    "log_sha256": "769fb7bd1b080d51a089e7f7fbf97bae1f312b3a5309688d3a581459379c2d9d"
+  },
+  "all_pass": true
+}
