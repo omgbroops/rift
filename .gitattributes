@@ -3,3 +3,6 @@
 # Phase IX JSON was fingerprinted with Windows CRLF endings.
 experiments/sonion-phase9-*.json text eol=crlf
 experiments/sonion-phase9-*/**/*.json text eol=crlf
+# Phase X reservations and result fingerprints use the same explicit convention.
+experiments/sonion-phase10-*.json text eol=crlf
+experiments/sonion-phase10-*/**/*.json text eol=crlf
