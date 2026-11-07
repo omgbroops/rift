@@ -1,3 +1,5 @@
 # Frozen source and manifest fingerprints must survive Windows checkouts.
 *.py text eol=lf
-experiments/sonion-phase9-*.json text eol=lf
+# Phase IX JSON was fingerprinted with Windows CRLF endings.
+experiments/sonion-phase9-*.json text eol=crlf
+experiments/sonion-phase9-*/**/*.json text eol=crlf
