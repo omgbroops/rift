@@ -78,6 +78,28 @@ def test_standalone_agreement_matches_seed_shape_and_trial():
                                             "first_divergent_token": 1}]
 
 
+def test_timing_period_filter_excludes_later_confirmation(tmp_path):
+    from rift.phase9_frontier import timing
+
+    for label, tag, seed in (("native", "a", 97153), ("native", "b", 97154), ("native-recheck", "a", 97153)):
+        (tmp_path / f"{label}-{tag}.json").write_text(json.dumps({"seed": seed}), encoding="utf-8")
+    assert timing(tmp_path, "native", tags={"a"}) == [{"seed": 97153}]
+    assert timing(tmp_path, "native") == [{"seed": 97153}, {"seed": 97154}]
+    assert timing(tmp_path, "native-recheck", tags={"a"}) == [{"seed": 97153}]
+
+
+def test_transport_agreement_records_changes_despite_equal_output_lengths():
+    from rift.phase9_frontier import transport_agreement
+
+    waves = [{"round": 0, "clients": 1, "transport": mode,
+              "rows": [{"input_tokens": 512, "tokens": tokens}]}
+             for mode, tokens in (("json", [4, 2]), ("stream", [4, 3]))]
+    result = transport_agreement([{"seed": 97153, "waves": waves}])
+    assert result["matched_tokens"] == 0 and result["compared"] == 1
+    assert result["changed_requests"] == [{"seed": 97153, "round": 0, "clients": 1,
+                                           "input_tokens": 512, "first_divergent_token": 1}]
+
+
 def test_native_failure_reports_request_fingerprint_without_changing_error(capsys):
     from hashlib import sha256
     from io import StringIO

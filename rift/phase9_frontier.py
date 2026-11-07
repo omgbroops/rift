@@ -22,8 +22,9 @@ GRAPH_SOURCES = (Path("rift/phase8_graph.py"), Path("rift/kernels/decode_attenti
 EVALUATION_SOURCES = (Path("rift/phase9_data.py"), Path("rift/phase9_quality.py"), Path("rift/phase9_code_grade.py"))
 
 
-def timing(directory, label):
-    return [json.loads(path.read_text(encoding="utf-8")) for path in sorted(directory.glob(f"{label}-?.json"))]
+def timing(directory, label, *, tags=None):
+    return [json.loads(path.read_text(encoding="utf-8")) for path in sorted(directory.glob(f"{label}-?.json"))
+            if tags is None or path.stem.rsplit("-", 1)[1] in tags]
 
 
 def fixed_metrics(runs):
@@ -71,6 +72,9 @@ def waves(runs):
         engine_ttft = [row["ttft_ms"] for row in samples if row.get("ttft_ms") is not None]
         client_ttft = [row["client_ttft_ms"] for row in samples if row.get("client_ttft_ms") is not None]
         cpu = [row["server_cpu_cores"] for row in group if row.get("server_cpu_cores") is not None]
+        overhead = {key: [row[key] for row in samples if row.get(key) is not None]
+                    for key in ("transport_and_serialization_ms", "queue_transport_and_serialization_ms",
+                                "host_submit_ms", "synchronization_ms")}
         summary[f"{clients}/{transport}"] = {"samples": len(group),
             "aggregate_tok_s": median(r["aggregate_tok_s"] for r in group),
             "p95_request_ms": median(r["latency_ms"]["p95"] for r in group),
@@ -81,6 +85,7 @@ def waves(runs):
             "client_ttft_median_ms": median(client_ttft) if client_ttft else None,
             "process_cpu_cores": median(r["client_process_cpu_cores"] for r in group),
             "server_cpu_cores": median(cpu) if cpu else None,
+            **{f"{key}_median": median(values) if values else None for key, values in overhead.items()},
             "peak_allocated_bytes": max((r.get("peak_allocated_bytes", 0) for r in group), default=0)}
     return summary
 
@@ -165,6 +170,29 @@ def fixed_token_agreement(reference, candidates):
     return {"matched_tokens": matched, "compared": total, "changed_requests": changed}
 
 
+def transport_agreement(runs):
+    matched = total = 0
+    changed = []
+    for report in runs:
+        indexed = {(w["round"], w["clients"], w["transport"]): w for w in report.get("waves", ())}
+        for (trial, clients, mode), before in indexed.items():
+            after = indexed.get((trial, clients, "stream"))
+            if mode != "json" or after is None:
+                continue
+            for left, right in zip(before["rows"], after["rows"], strict=True):
+                if left["input_tokens"] != right["input_tokens"]:
+                    raise ValueError("transport agreement received different input schedules")
+                total += 1
+                a, b = left["tokens"], right["tokens"]
+                if a == b:
+                    matched += 1
+                else:
+                    changed.append({"seed": report["seed"], "round": trial, "clients": clients,
+                                    "input_tokens": left["input_tokens"],
+                                    "first_divergent_token": next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))})
+    return {"matched_tokens": matched, "compared": total, "changed_requests": changed}
+
+
 def freeze(args):
     if args.output.exists():
         raise FileExistsError("candidate reservations are immutable")
@@ -243,13 +271,18 @@ def evaluate(args):
     labels = ["graph-1", "graph-2", "graph-4", "graph-isolated", "graph-compensated", "native", "llama-4",
               "graph-late", "llama-late", *QUANTIZED, "q6", *concurrent, *sustained]
     reports = {label: timing(args.timing, label) for label in labels}
-    request_pairs = {label: pairs(reports["llama-4"], values) for label, values in reports.items() if label != "llama-4"}
+    initial = {name: reports[name] for name in ("graph-1", "graph-2", "llama-4", "graph-compensated", *QUANTIZED, "q6")}
+    initial.update({name: timing(args.timing, name, tags={"a"}) for name in ("native", "graph-4")})
+    request_pairs = {label: pairs(initial["llama-4"], values) for label, values in initial.items() if label != "llama-4"}
     isolation = {label: serial_agreement(reports["graph-1"], reports[label]) for label in ("graph-1", "graph-2", "graph-4")}
     upstream = {"llama-4": fixed_prefix_agreement(reports["llama-4"], reports["llama-4"])}
+    upstream["llama-late"] = fixed_prefix_agreement(reports["llama-late"], reports["llama-late"])
     for name in ("q8", policy["restoration_sustained_control"]):
         upstream[f"{name}-serving"] = fixed_prefix_agreement(reports[name], reports[f"{name}-serving"])
     recheck = ("native-recheck", "q8-recheck", f"{policy['restoration_sustained_control']}-recheck")
     reports.update({name: timing(args.timing, name) for name in recheck})
+    warm = {name: timing(args.timing, name) for name in ("graph-4-warm", "llama-warm")}
+    isolation["graph-4-warm"] = serial_agreement(reports["graph-1"], warm["graph-4-warm"])
     late_fixed = {name: pairs(reports["llama-late"], reports[name])
                   for name in ("graph-late", "graph-isolated", *recheck)}
     late_waves = {name: reports[name] for name in ("q8-serving", f"{policy['restoration_sustained_control']}-serving")}
@@ -259,7 +292,15 @@ def evaluate(args):
     axes = {label: (policy["heldout_arms"][label]["primary_request_ms"], row["practical"]["worst_kl"],
                     row["practical"]["worst_nll_delta"], len(row["practical"]["lost_dense_correct"]))
             for label, row in quality.items()}
+    if initial["native"]:
+        axes["native"] = (fixed_metrics(initial["native"])["primary_request_ms"], 0.0, 0.0, 0)
+    native_long = timing(args.timing, "native-long")
     return {"reservation_sha256": hash_file(args.reservation), "quality": quality,
+            "timing_scope": {"initial": "Original November 4–5 block; native and graph-4 use launch a only.",
+                             "current": "November 6 resumed block; current controls are llama-late, graph-late and *-recheck.",
+                             "fully_warmed_serving": "November 7 four-process ABBA confirmation, all four workspace/slot and prompt-length combinations warmed; not pooled with earlier trials.",
+                             "native_confirmation": "Launch b is retained separately because it predates the current reference block.",
+                             "single_pair_intervals": "A one-pair bootstrap has no between-launch uncertainty and is not a confidence claim."},
             "deployment": {"default_backend": "native", "graph_candidate": policy["graph_finalist"],
                            "graph_selection_strict_pass": policy["heldout_arms"][policy["graph_finalist"]]["strict_eligible"]
                                if policy["graph_finalist"] else False,
@@ -271,15 +312,29 @@ def evaluate(args):
                                                  if (row := wave_pairs(reports["llama-late"], values))},
             "late_standalone_vs_queued_graph": {"output_agreement": fixed_token_agreement(reports["graph-isolated"], reports["graph-late"]),
                                                "speedup": pairs(reports["graph-late"], reports["graph-isolated"])},
-            "matched_serving_vs_gguf_bf16": {key: value for key in ("graph-1", "graph-2", "graph-4", "native", *concurrent)
-                                            if (value := wave_pairs(reports["llama-4"], reports[key]))},
-            "matched_serving_vs_serial_graph": {key: wave_pairs(reports["graph-1"], reports[key])
+            "matched_serving_vs_gguf_bf16": {key: value for key in ("graph-1", "graph-2", "graph-4", "native")
+                                            if (value := wave_pairs(initial["llama-4"], initial[key]))},
+            "matched_serving_vs_serial_graph": {key: wave_pairs(initial["graph-1"], initial[key])
                                                 for key in ("graph-2", "graph-4")},
-            "serving": {key: value for key, report in reports.items() if (value := waves(report))},
+            "serving": {key: value for key, report in initial.items() if (value := waves(report))},
+            "serving_current": {key: value for key, report in {**late_waves, "llama-late": reports["llama-late"]}.items()
+                                if (value := waves(report))},
+            "serving_native_confirmation": waves(timing(args.timing, "native", tags={"b"})),
+            "fully_warmed_serving": {name: waves(runs) for name, runs in warm.items() if runs},
+            "fully_warmed_serving_vs_gguf_bf16": wave_pairs(warm["llama-warm"], warm["graph-4-warm"]),
+            "fully_warmed_gguf_prefix_agreement": fixed_prefix_agreement(reports["llama-late"], warm["llama-warm"]),
+            "fully_warmed_gguf_json_stream_agreement": transport_agreement(warm["llama-warm"]),
             "full_checkpoint_serial_agreement": isolation,
             "standalone_vs_queued_graph": fixed_token_agreement(reports["graph-isolated"], reports["graph-1"]),
             "upstream_fixed_prefix_agreement": upstream,
+            "upstream_json_stream_agreement": {name: transport_agreement(reports[name])
+                                               for name in ("llama-4", "llama-late", "q8-serving", f"{policy['restoration_sustained_control']}-serving")},
+            "native_long_generation_control": {name: fixed_token_agreement(native_long, reports[name])
+                                               for name in ("graph-isolated", "graph-late", "llama-late", *recheck)
+                                               if native_long},
             "nondominated": nondominated(axes),
+            "pareto_points": {name: dict(zip(("primary_request_ms", "worst_forced_kl", "worst_nll_delta", "lost_correct"), point, strict=True))
+                              for name, point in axes.items()},
             "latency_vs_worst_kl": nondominated({key: (v[0], v[1]) for key, v in axes.items()}),
             "latency_vs_worst_nll": nondominated({key: (v[0], v[2]) for key, v in axes.items()}),
             "graph_finalist": policy["graph_finalist"], "quantized_finalist": policy["quantized_finalist"],
