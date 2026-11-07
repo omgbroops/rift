@@ -20,6 +20,7 @@ from .ffn_runtime import install_ffn
 from .phase5_analysis import load_model
 from .phase6_dense import save
 from .phase7_llama import completion, server as llama_server
+from .phase7_serving import read
 from .phase8_benchmark import device_state
 from .phase8_quantize import hash_file
 from .phase9_data import SEED, SHAPES, arguments, frozen
@@ -119,6 +120,40 @@ def jobs_for(shapes, count, rng):
     return [order[i % len(order)] for i in range(count)]
 
 
+def warm_workspaces(engine, jobs):
+    started = perf_counter()
+    rows = []
+    count = len(engine.setup)
+    for ids, _ in jobs:
+        unseen = set(range(count))
+        for _ in range(8 * count):
+            row = direct(engine, ids, 2, fixed=True)
+            rows.append({key: row[key] for key in ("workspace", "input_tokens", "wall_ms", "prefill_ms")})
+            unseen.discard(row["workspace"])
+            if not unseen:
+                break
+        if unseen:
+            raise RuntimeError(f"prefill warmup missed workspaces {sorted(unseen)}")
+    return {"method": "sequential fresh-cache two-token requests until every workspace sees every prompt length",
+            "elapsed_ms": 1000*(perf_counter()-started), "rows": rows}
+
+
+def warm_slots(base, jobs, count):
+    started = perf_counter()
+    rows = []
+    for ids, _ in jobs:
+        for slot in range(count):
+            before = perf_counter()
+            row = read(base, "/completion", {"prompt": ids, "n_predict": 2, "ignore_eos": True,
+                "stream": False, "temperature": 0, "cache_prompt": False, "return_tokens": True, "id_slot": slot})
+            if row.get("id_slot") != slot or row["timings"]["prompt_n"] != len(ids):
+                raise RuntimeError("server prefill warmup used the wrong slot or reused a prompt")
+            rows.append({"slot": slot, "input_tokens": len(ids), "wall_ms": 1000*(perf_counter()-before),
+                         "timings": row["timings"]})
+    return {"method": "fresh-cache two-token requests to each explicit server slot at every prompt length",
+            "elapsed_ms": 1000*(perf_counter()-started), "rows": rows}
+
+
 def waves(args, shapes, modes, report, *, torch_memory=False, server_cpu=None):
     rng = random.Random(args.seed)
     schedule = [(count, mode) for count in args.clients for mode in modes]
@@ -185,7 +220,7 @@ def run(args):
     all_shapes = {(n, cap): inputs[f"fixed/{n}/{cap}"]["prompt"] for n, cap in SHAPES}
     mixed = [(all_shapes[key], key[1]) for key in SHAPES[:4]]
     report = {"label": args.label, "seed": args.seed, "context": args.context,
-              "device_before": device_state(), "cache_dtype": "bf16"}
+              "device_before": device_state(), "cache_dtype": "bf16", "complete_warmup": args.complete_warmup}
     if args.gguf:
         report["gguf_sha256"] = hash_file(args.gguf)
         os.environ["PATH"] = os.pathsep.join((str(args.binary_dir), str(args.cuda_dir), os.environ["PATH"]))
@@ -214,6 +249,9 @@ def run(args):
                     times = process.cpu_times()
                     return times.user + times.system
 
+                if args.complete_warmup:
+                    report["slot_warmup"] = warm_slots(base, mixed, args.workspaces)
+                    report["device_after_slot_warmup"] = device_state()
                 wave(lambda ids, cap: llama_http(base, ids, cap, stream=True), mixed)
                 waves(args, mixed, {"json": lambda ids, cap: llama_http(base, ids, cap, stream=False),
                                     "stream": lambda ids, cap: llama_http(base, ids, cap, stream=True)},
@@ -255,6 +293,9 @@ def run(args):
 
             fixed_runs(args, fixed, report, all_shapes)
         if not args.fixed_only:
+            if args.complete_warmup:
+                report["workspace_warmup"] = warm_workspaces(engine, mixed)
+                report["device_after_workspace_warmup"] = device_state()
             with LocalServer(0, engine, tokenizer) as server:
                 worker = Thread(target=server.serve_forever)
                 worker.start()
@@ -294,6 +335,8 @@ if __name__ == "__main__":
     parser.add_argument("--seed", type=int, default=SEED)
     parser.add_argument("--repeats", type=int, default=2)
     parser.add_argument("--quick", action="store_true")
+    parser.add_argument("--complete-warmup", action="store_true",
+                        help="prime every workspace or server slot on all tested prefill lengths before load waves")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--fixed-only", action="store_true")
     mode.add_argument("--waves-only", action="store_true")
