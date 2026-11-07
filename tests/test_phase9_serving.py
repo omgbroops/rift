@@ -113,6 +113,24 @@ def test_context_eos_and_recovery_after_request_failure(model, monkeypatch):
         assert submit(engine, ids).future.result(timeout=25).tokens == expected
 
 
+def test_graph_setup_failure_requires_explicit_fallback_and_releases_owner(model, monkeypatch):
+    ids = [3, 7, 9, 11]
+    with RiftEngine(model, backend="native", context=512) as engine:
+        expected = submit(engine, ids).future.result(timeout=25).tokens
+
+    def unsupported(*_args, **_kwargs):
+        raise ValueError("injected unsupported graph geometry")
+
+    monkeypatch.setattr("rift.phase8_graph.StaticDecoder", unsupported)
+    with pytest.raises(ValueError, match="unsupported graph geometry"):
+        RiftEngine(model, backend="graph", context=512)
+    with RiftEngine(model, backend="graph", context=512, fallback="native") as engine:
+        health = engine.health()
+        assert health["backend"] == "native" and health["requested_backend"] == "graph"
+        assert "unsupported graph geometry" in health["fallback_reason"]
+        assert submit(engine, ids).future.result(timeout=25).tokens == expected
+
+
 def test_loopback_json_ndjson_cancellation_and_errors(model, monkeypatch):
     from rift.serving.server import LocalServer
     tokenizer = SimpleNamespace(decode=lambda ids, **_: ":".join(map(str, ids)))
