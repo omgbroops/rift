@@ -248,10 +248,12 @@ def evaluate(args):
     upstream = {"llama-4": fixed_prefix_agreement(reports["llama-4"], reports["llama-4"])}
     for name in ("q8", policy["restoration_sustained_control"]):
         upstream[f"{name}-serving"] = fixed_prefix_agreement(reports[name], reports[f"{name}-serving"])
+    recheck = ("native-recheck", "q8-recheck", f"{policy['restoration_sustained_control']}-recheck")
+    reports.update({name: timing(args.timing, name) for name in recheck})
     late_fixed = {name: pairs(reports["llama-late"], reports[name])
-                  for name in ("graph-late", "graph-isolated", *sustained)}
+                  for name in ("graph-late", "graph-isolated", *recheck)}
     late_waves = {name: reports[name] for name in ("q8-serving", f"{policy['restoration_sustained_control']}-serving")}
-    for name in ("native", "graph-4"):
+    for name in ("graph-4",):
         path = args.timing / f"{name}-b.json"
         late_waves[name] = [json.loads(path.read_text(encoding="utf-8"))] if path.exists() else []
     axes = {label: (policy["heldout_arms"][label]["primary_request_ms"], row["practical"]["worst_kl"],

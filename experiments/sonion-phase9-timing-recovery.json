@@ -1,0 +1,12 @@
+{
+  "observed_at": "2026-11-06T21:55:00.2070952-06:00",
+  "main_session": 65796,
+  "post_session": 25287,
+  "observation": "Both execution handles are missing; no Rift Python or llama-server process in OS inventory.",
+  "preserved": [
+    "q8-serving-a-earlier-complete.json",
+    "q8-family-serving-a-partial.json"
+  ],
+  "action": "Rerun both quantized serving arms in the current block; add two counterbalanced current fixed-only native/Q8/family reference rechecks before the late BF16 controls. Old sustained timings remain unchanged and are excluded from current paired ratios.",
+  "quality_selection": "Unchanged frozen candidates, payloads, evaluator, splits and gates."
+}
