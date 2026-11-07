@@ -1,6 +1,6 @@
 # Rift
 
-Rift is an experimental inference engine for testing attention and cache optimizations against a dense baseline. It runs the installed `qwen3.5:4b` through Ollama on Sonion, provides a vLLM adapter for supported GPU hosts, and exposes a sparse prefill implementation through the Transformers attention registry.
+Rift studies transformer attention, feed-forward execution, and GPU decoding against the original dense model. Current research uses a pinned BF16 Qwen2.5-3B-Instruct checkpoint on Sonion. Earlier Ollama experiments with `qwen3.5:4b`, a vLLM adapter, and Transformers sparse-prefill integration remain available.
 
 ## Cross-layer attention research
 
@@ -26,7 +26,7 @@ Phase VII tests native Blackwell FP8, MXFP8, and NVFP4 inference, plus single-fo
 
 Phase VIII adds opt-in BF16 graph decoding and compares same-source GGUF presets and mixed precision. The graph reached parity with pinned llama.cpp BF16 and passed the practical gate on 48 held-out cases. The quantized arms were faster and exceeded the predefined quality limits. [Phase VIII results and reproduction](docs/phase8-results.md)
 
-Phase IX adds bounded BF16 serving with isolated CUDA graph workspaces, request cancellation, and loopback token streaming. It compares concurrent execution against pinned llama.cpp and tests Q8_0 weight reconstruction and selective BF16 restoration on an expanded evaluation. [Phase IX results and reproduction](docs/phase9-results.md)
+Phase IX adds bounded BF16 serving with isolated CUDA graph workspaces, request cancellation, and loopback token streaming. The ordinary graph passes the practical gate on 120 newly reserved cases, but serving results do not establish a repeatable advantage over pinned llama.cpp. All five Q8_0 restoration schedules fail independent quality checks. Native BF16 remains the default and graph execution requires explicit selection. [Phase IX results, raw evidence, and reproduction](docs/phase9-results.md)
 
 ## Run on Sonion
 
