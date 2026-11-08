@@ -2,10 +2,15 @@
 
 from collections import deque
 from contextlib import ExitStack
+import hashlib
 import json
 from pathlib import Path
 from time import perf_counter
 from types import SimpleNamespace
+
+# Capture before importing the GPU stack; later on-disk edits cannot relabel
+# an already imported evaluator during an exploratory run.
+_IMPORTED_EVALUATOR_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
 
 import numpy as np
 import torch
@@ -147,6 +152,8 @@ def authorize(args):
         raise ValueError("held-out reservation has a different manifest")
     if any(hash_file(Path(name)) != value for name, value in policy["sources"].items()):
         raise ValueError("candidate or evaluator source changed after freezing")
+    if policy["sources"].get("rift/phase10_quality.py", _IMPORTED_EVALUATOR_SHA256) != _IMPORTED_EVALUATOR_SHA256:
+        raise ValueError("loaded evaluator differs from the frozen source")
     if {"backend": args.backend, "batch": args.batch, "graph": not args.eager,
         "attention": args.attention} not in policy["quality_arms"]:
         raise ValueError("execution state is not reserved")
@@ -172,9 +179,11 @@ def run(args):
             group = cases[split][:args.limit] if args.limit else cases[split]
             result = {"backend": args.backend, "batch": args.batch, "graph": not args.eager,
                       "attention": args.attention,
+                      "loaded_evaluator_sha256": _IMPORTED_EVALUATOR_SHA256,
                       "label": args.label, "split": split, "manifest_sha256": hash_file(args.manifest),
                       "poison": args.poison, "group_size": 2*args.batch+1,
-                      "sources": {p: hash_file(Path(p)) for p in FROZEN_SOURCES},
+                      "sources": {p: _IMPORTED_EVALUATOR_SHA256 if p == "rift/phase10_quality.py"
+                                  else hash_file(Path(p)) for p in FROZEN_SOURCES},
                       "rows": [], "device_before": device_state()}
             decoder = None
             baseline = None
