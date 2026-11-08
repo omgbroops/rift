@@ -17,10 +17,10 @@ def test_heldout_authorization_rejects_changed_source_manifest_or_capacity(tmp_p
     manifest.write_text('{"heldout":["reserved"]}', encoding="utf-8")
     source.write_text("original = True\n", encoding="utf-8")
     policy = {"manifest_sha256": hash_file(manifest), "sources": {str(source): hash_file(source)},
-              "quality_arms": [{"backend": "batch", "batch": 8, "graph": True}]}
+              "quality_arms": [{"backend": "batch", "batch": 8, "graph": True, "attention": "ordinary"}]}
     reservation.write_text(json.dumps(policy), encoding="utf-8")
     args = SimpleNamespace(backend="batch", splits=["heldout"], reservation=reservation,
-                           manifest=manifest, batch=8, eager=False)
+                           manifest=manifest, batch=8, eager=False, attention="ordinary")
     authorize(args)
     args.batch = 4
     with pytest.raises(ValueError, match="not reserved"):
@@ -29,6 +29,10 @@ def test_heldout_authorization_rejects_changed_source_manifest_or_capacity(tmp_p
     with pytest.raises(ValueError, match="not reserved"):
         authorize(args)
     args.eager = False
+    args.attention = "compensated"
+    with pytest.raises(ValueError, match="not reserved"):
+        authorize(args)
+    args.attention = "ordinary"
     source.write_text("changed = True\n", encoding="utf-8")
     with pytest.raises(ValueError, match="changed after freezing"):
         authorize(args)

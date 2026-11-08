@@ -1,0 +1,10 @@
+{
+  "recorded_at_utc": "2026-11-08T01:06:15.012698+00:00",
+  "stage": "After batch-one and batch-two analysis/development failures, before ordinary four/eight-slot selection outputs.",
+  "condition": "Only if ordinary shared batching fails practical qualification, compare the existing uniform compensated-attention path at capacity eight.",
+  "rationale": "Phase IX established the uniform high-plus-low BF16 probability dot as a nearer FP64 attention approximation on sampled states. Phase X diagnostics show capture itself adds no observed drift and do not establish a general precision improvement. This is one bounded control, not a claimed repair.",
+  "variant": "Original BF16 weights and caches; StaticDecoder compensate_attention=True for every attention operation, no prompt-specific decisions.",
+  "quality_rule": "Preserve all prompt IDs, output caps, graders, strict/practical gates and original teacher files. Evaluate analysis/development/validation; freeze any finalist before untouched heldout.",
+  "stop": "No further numerical search or learned correction if this uniform control fails. No quantization, FFN sparsity, or drafting.",
+  "version_note": "The evaluator adds an explicit attention mode; ordinary mode retains identical numerical operations. Existing reports without the field are ordinary controls. Both source versions remain in Git."
+}

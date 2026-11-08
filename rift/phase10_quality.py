@@ -147,7 +147,8 @@ def authorize(args):
         raise ValueError("held-out reservation has a different manifest")
     if any(hash_file(Path(name)) != value for name, value in policy["sources"].items()):
         raise ValueError("candidate or evaluator source changed after freezing")
-    if {"backend": args.backend, "batch": args.batch, "graph": not args.eager} not in policy["quality_arms"]:
+    if {"backend": args.backend, "batch": args.batch, "graph": not args.eager,
+        "attention": args.attention} not in policy["quality_arms"]:
         raise ValueError("execution state is not reserved")
 
 
@@ -170,6 +171,7 @@ def run(args):
             started = perf_counter()
             group = cases[split][:args.limit] if args.limit else cases[split]
             result = {"backend": args.backend, "batch": args.batch, "graph": not args.eager,
+                      "attention": args.attention,
                       "label": args.label, "split": split, "manifest_sha256": hash_file(args.manifest),
                       "poison": args.poison, "group_size": 2*args.batch+1,
                       "sources": {p: hash_file(Path(p)) for p in FROZEN_SOURCES},
@@ -186,7 +188,8 @@ def run(args):
                                len(inputs[c.case_id]["reference"])) for c in group)
                 before = torch.cuda.memory_allocated()
                 setup = perf_counter()
-                decoder = StaticDecoder(model, capacity, batch=args.batch, graph=not args.eager)
+                decoder = StaticDecoder(model, capacity, batch=args.batch, graph=not args.eager,
+                                        compensate_attention=args.attention == "compensated")
                 torch.cuda.synchronize()
                 result["setup"] = {"ms": (perf_counter()-setup)*1000, "capacity": decoder.capacity,
                                    "cache_bytes": decoder.cache_bytes,
@@ -245,6 +248,7 @@ def main():
     parser.add_argument("--backend", choices=("torch", "batch"), required=True)
     parser.add_argument("--label", required=True)
     parser.add_argument("--batch", type=int, choices=(1, 2, 4, 8), default=1)
+    parser.add_argument("--attention", choices=("ordinary", "compensated"), default="ordinary")
     parser.add_argument("--splits", nargs="+", choices=SPLITS, required=True)
     for name in ("directory", "references"):
         parser.add_argument(f"--{name}", type=Path, required=True)
@@ -257,6 +261,8 @@ def main():
         parser.error("the final held-out report must cover the full reserved split")
     if args.backend == "torch" and args.batch != 1:
         parser.error("canonical teacher uses original native batch one")
+    if args.backend == "torch" and args.attention != "ordinary":
+        parser.error("canonical teacher retains its original native attention")
     run(args)
 
 
