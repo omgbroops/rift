@@ -6,3 +6,35 @@ experiments/sonion-phase9-*/**/*.json text eol=crlf
 # Phase X reservations and result fingerprints use the same explicit convention.
 experiments/sonion-phase10-*.json text eol=crlf
 experiments/sonion-phase10-*/**/*.json text eol=crlf
+
+# Preserve recorded CRLF bytes in legacy Python sources used by frozen manifests.
+rift/__init__.py text eol=crlf
+rift/__main__.py text eol=crlf
+rift/alignment.py text eol=crlf
+rift/attention.py text eol=crlf
+rift/benchmark.py text eol=crlf
+rift/cache.py text eol=crlf
+rift/cross_layer.py text eol=crlf
+rift/head_matching.py text eol=crlf
+rift/kernels/__init__.py text eol=crlf
+rift/kernels/block_routing.py text eol=crlf
+rift/kernels/fused_reuse.py text eol=crlf
+rift/kernels/probe.py text eol=crlf
+rift/kernels/triton_routing.py text eol=crlf
+rift/kv_experiment.py text eol=crlf
+rift/phase2_experiment.py text eol=crlf
+rift/phase2_workloads.py text eol=crlf
+rift/phase5_analysis.py text eol=crlf
+rift/phase5_experiment.py text eol=crlf
+rift/phase5_probe.py text eol=crlf
+rift/policy.py text eol=crlf
+rift/reuse_calibration.py text eol=crlf
+rift/reuse_correction.py text eol=crlf
+rift/reuse_experiment.py text eol=crlf
+rift/reuse_inspect.py text eol=crlf
+rift/reuse_selection.py text eol=crlf
+rift/reuse_workloads.py text eol=crlf
+rift/runtime.py text eol=crlf
+rift/server.py text eol=crlf
+rift/structure.py text eol=crlf
+rift/transformers_runtime.py text eol=crlf
