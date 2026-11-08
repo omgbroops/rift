@@ -1,0 +1,1599 @@
+{
+  "frozen_at_utc": "2026-11-08T01:37:27.348256+00:00",
+  "manifest_sha256": "aa6f0c0672302e3e5a71bdc0fa4351627900d7ea12c49222a51b01beae4487ed",
+  "source_commit": "f0c818ffd60d371f5977fba10a73e172664d11e7",
+  "selected_arm": null,
+  "quality_arms": [],
+  "heldout_arms": {},
+  "heldout_evaluation_authorized": false,
+  "heldout_cases_reserved_unexecuted": 192,
+  "stopped_at": "quality_feasibility",
+  "selection_splits": [
+    "development",
+    "validation"
+  ],
+  "reason": "Every ordinary captured capacity and the one bounded uniform compensated-attention control lose designated native-correct answers. No arm clears development and validation together.",
+  "deployment": {
+    "default_backend": "native",
+    "new_shared_backend_promoted": false,
+    "existing_backends_preserved": true
+  },
+  "performance_gates": {
+    "minimum_throughput_ratio": 1.1,
+    "minimum_paired_lower_bound_exclusive": 1.05,
+    "maximum_p95_latency_ratio": 1.1,
+    "maximum_additional_request_failures": 0,
+    "minimum_fresh_process_pairs": 3,
+    "peak_torch_allocated_gib": 12.0,
+    "peak_torch_reserved_gib": 13.0,
+    "sampled_total_device_used_mib": 15800,
+    "serving_context_per_slot": 9216,
+    "quality_context_upper_bound": 16384,
+    "precision": "bf16",
+    "cache_precision": "bf16"
+  },
+  "quality": {
+    "batch-1": {
+      "eligible_development_validation": false,
+      "split_practical_pass": {
+        "analysis": false,
+        "development": true,
+        "validation": false
+      },
+      "split_strict_kl_nll_breaches": {
+        "analysis": [],
+        "development": [],
+        "validation": []
+      },
+      "split_practical_kl_nll_breaches": {
+        "analysis": [],
+        "development": [],
+        "validation": []
+      },
+      "split_lost_correct": {
+        "analysis": [
+          "gsm8k/test/1115"
+        ],
+        "development": [],
+        "validation": [
+          "gsm8k/test/746"
+        ]
+      },
+      "cases": 54,
+      "worst_kl": 0.0022227491717785597,
+      "worst_nll_delta": 0.028580771759152412,
+      "p95_nll_delta": 0.015179141145199528,
+      "max_first_token_kl": 0.0,
+      "changed_greedy": 20,
+      "domains": {
+        "coding": {
+          "cases": 3,
+          "metrics": {
+            "exact_match": {
+              "sum": 0.0,
+              "count": 3,
+              "mean": 0.0
+            },
+            "completed": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            }
+          },
+          "reached_cap": 0
+        },
+        "reasoning": {
+          "cases": 3,
+          "metrics": {
+            "exact_match": {
+              "sum": 0.0,
+              "count": 3,
+              "mean": 0.0
+            },
+            "completed": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            }
+          },
+          "reached_cap": 0
+        },
+        "constraints": {
+          "cases": 3,
+          "metrics": {
+            "exact_match": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            },
+            "completed": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            }
+          },
+          "reached_cap": 0
+        },
+        "retrieval": {
+          "cases": 3,
+          "metrics": {
+            "exact_match": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            },
+            "completed": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            }
+          },
+          "reached_cap": 0
+        },
+        "policy": {
+          "cases": 3,
+          "metrics": {
+            "exact_match": {
+              "sum": 0.0,
+              "count": 3,
+              "mean": 0.0
+            },
+            "completed": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            }
+          },
+          "reached_cap": 1
+        },
+        "summary": {
+          "cases": 3,
+          "metrics": {
+            "phrase_coverage": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            },
+            "completed": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            }
+          },
+          "reached_cap": 0
+        },
+        "long_form": {
+          "cases": 3,
+          "metrics": {
+            "phrase_coverage": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            },
+            "completed": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            }
+          },
+          "reached_cap": 0
+        },
+        "factual": {
+          "cases": 3,
+          "metrics": {
+            "exact_match": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            },
+            "completed": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            }
+          },
+          "reached_cap": 0
+        },
+        "qasper": {
+          "cases": 3,
+          "metrics": {
+            "exact_match": {
+              "sum": 0.0,
+              "count": 3,
+              "mean": 0.0
+            },
+            "answer_f1": {
+              "sum": 0.664576802507837,
+              "count": 3,
+              "mean": 0.22152560083594566
+            },
+            "completed": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            }
+          },
+          "reached_cap": 2
+        },
+        "multifieldqa_en": {
+          "cases": 3,
+          "metrics": {
+            "exact_match": {
+              "sum": 0.0,
+              "count": 3,
+              "mean": 0.0
+            },
+            "answer_f1": {
+              "sum": 1.3904761904761904,
+              "count": 3,
+              "mean": 0.46349206349206346
+            },
+            "completed": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            }
+          },
+          "reached_cap": 2
+        },
+        "gsm8k": {
+          "cases": 12,
+          "metrics": {
+            "exact_match": {
+              "sum": 7.0,
+              "count": 12,
+              "mean": 0.5833333333333334
+            },
+            "completed": {
+              "sum": 9.0,
+              "count": 12,
+              "mean": 0.75
+            },
+            "final_line_format": {
+              "sum": 8.0,
+              "count": 12,
+              "mean": 0.6666666666666666
+            }
+          },
+          "reached_cap": 0
+        },
+        "HumanEval": {
+          "cases": 12,
+          "metrics": {
+            "exact_match": {
+              "sum": 10.0,
+              "count": 12,
+              "mean": 0.8333333333333334
+            },
+            "completed": {
+              "sum": 12.0,
+              "count": 12,
+              "mean": 1.0
+            }
+          },
+          "reached_cap": 0
+        }
+      }
+    },
+    "batch-2": {
+      "eligible_development_validation": false,
+      "split_practical_pass": {
+        "analysis": false,
+        "development": false,
+        "validation": false
+      },
+      "split_strict_kl_nll_breaches": {
+        "analysis": [],
+        "development": [],
+        "validation": []
+      },
+      "split_practical_kl_nll_breaches": {
+        "analysis": [],
+        "development": [],
+        "validation": []
+      },
+      "split_lost_correct": {
+        "analysis": [
+          "gsm8k/test/1115"
+        ],
+        "development": [
+          "HumanEval/100"
+        ],
+        "validation": [
+          "gsm8k/test/746"
+        ]
+      },
+      "cases": 54,
+      "worst_kl": 0.0027508533094078302,
+      "worst_nll_delta": 0.021324722096323967,
+      "p95_nll_delta": 0.009824223979376216,
+      "max_first_token_kl": 0.0,
+      "changed_greedy": 17,
+      "domains": {
+        "coding": {
+          "cases": 3,
+          "metrics": {
+            "exact_match": {
+              "sum": 0.0,
+              "count": 3,
+              "mean": 0.0
+            },
+            "completed": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            }
+          },
+          "reached_cap": 0
+        },
+        "reasoning": {
+          "cases": 3,
+          "metrics": {
+            "exact_match": {
+              "sum": 0.0,
+              "count": 3,
+              "mean": 0.0
+            },
+            "completed": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            }
+          },
+          "reached_cap": 0
+        },
+        "constraints": {
+          "cases": 3,
+          "metrics": {
+            "exact_match": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            },
+            "completed": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            }
+          },
+          "reached_cap": 0
+        },
+        "retrieval": {
+          "cases": 3,
+          "metrics": {
+            "exact_match": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            },
+            "completed": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            }
+          },
+          "reached_cap": 0
+        },
+        "policy": {
+          "cases": 3,
+          "metrics": {
+            "exact_match": {
+              "sum": 0.0,
+              "count": 3,
+              "mean": 0.0
+            },
+            "completed": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            }
+          },
+          "reached_cap": 1
+        },
+        "summary": {
+          "cases": 3,
+          "metrics": {
+            "phrase_coverage": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            },
+            "completed": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            }
+          },
+          "reached_cap": 0
+        },
+        "long_form": {
+          "cases": 3,
+          "metrics": {
+            "phrase_coverage": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            },
+            "completed": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            }
+          },
+          "reached_cap": 0
+        },
+        "factual": {
+          "cases": 3,
+          "metrics": {
+            "exact_match": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            },
+            "completed": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            }
+          },
+          "reached_cap": 0
+        },
+        "qasper": {
+          "cases": 3,
+          "metrics": {
+            "exact_match": {
+              "sum": 0.0,
+              "count": 3,
+              "mean": 0.0
+            },
+            "answer_f1": {
+              "sum": 0.7532467532467533,
+              "count": 3,
+              "mean": 0.2510822510822511
+            },
+            "completed": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            }
+          },
+          "reached_cap": 2
+        },
+        "multifieldqa_en": {
+          "cases": 3,
+          "metrics": {
+            "exact_match": {
+              "sum": 0.0,
+              "count": 3,
+              "mean": 0.0
+            },
+            "answer_f1": {
+              "sum": 1.3904761904761904,
+              "count": 3,
+              "mean": 0.46349206349206346
+            },
+            "completed": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            }
+          },
+          "reached_cap": 2
+        },
+        "gsm8k": {
+          "cases": 12,
+          "metrics": {
+            "exact_match": {
+              "sum": 7.0,
+              "count": 12,
+              "mean": 0.5833333333333334
+            },
+            "completed": {
+              "sum": 9.0,
+              "count": 12,
+              "mean": 0.75
+            },
+            "final_line_format": {
+              "sum": 8.0,
+              "count": 12,
+              "mean": 0.6666666666666666
+            }
+          },
+          "reached_cap": 0
+        },
+        "HumanEval": {
+          "cases": 12,
+          "metrics": {
+            "exact_match": {
+              "sum": 8.0,
+              "count": 12,
+              "mean": 0.6666666666666666
+            },
+            "completed": {
+              "sum": 12.0,
+              "count": 12,
+              "mean": 1.0
+            }
+          },
+          "reached_cap": 0
+        }
+      }
+    },
+    "batch-4": {
+      "eligible_development_validation": false,
+      "split_practical_pass": {
+        "analysis": false,
+        "development": false,
+        "validation": false
+      },
+      "split_strict_kl_nll_breaches": {
+        "analysis": [],
+        "development": [],
+        "validation": []
+      },
+      "split_practical_kl_nll_breaches": {
+        "analysis": [],
+        "development": [],
+        "validation": []
+      },
+      "split_lost_correct": {
+        "analysis": [
+          "gsm8k/test/1115"
+        ],
+        "development": [
+          "gsm8k/test/443",
+          "HumanEval/100"
+        ],
+        "validation": [
+          "gsm8k/test/746"
+        ]
+      },
+      "cases": 54,
+      "worst_kl": 0.0028811446391046047,
+      "worst_nll_delta": 0.033215995877981186,
+      "p95_nll_delta": 0.009744451660662885,
+      "max_first_token_kl": 0.0,
+      "changed_greedy": 16,
+      "domains": {
+        "coding": {
+          "cases": 3,
+          "metrics": {
+            "exact_match": {
+              "sum": 0.0,
+              "count": 3,
+              "mean": 0.0
+            },
+            "completed": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            }
+          },
+          "reached_cap": 0
+        },
+        "reasoning": {
+          "cases": 3,
+          "metrics": {
+            "exact_match": {
+              "sum": 0.0,
+              "count": 3,
+              "mean": 0.0
+            },
+            "completed": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            }
+          },
+          "reached_cap": 0
+        },
+        "constraints": {
+          "cases": 3,
+          "metrics": {
+            "exact_match": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            },
+            "completed": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            }
+          },
+          "reached_cap": 0
+        },
+        "retrieval": {
+          "cases": 3,
+          "metrics": {
+            "exact_match": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            },
+            "completed": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            }
+          },
+          "reached_cap": 0
+        },
+        "policy": {
+          "cases": 3,
+          "metrics": {
+            "exact_match": {
+              "sum": 0.0,
+              "count": 3,
+              "mean": 0.0
+            },
+            "completed": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            }
+          },
+          "reached_cap": 1
+        },
+        "summary": {
+          "cases": 3,
+          "metrics": {
+            "phrase_coverage": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            },
+            "completed": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            }
+          },
+          "reached_cap": 0
+        },
+        "long_form": {
+          "cases": 3,
+          "metrics": {
+            "phrase_coverage": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            },
+            "completed": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            }
+          },
+          "reached_cap": 0
+        },
+        "factual": {
+          "cases": 3,
+          "metrics": {
+            "exact_match": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            },
+            "completed": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            }
+          },
+          "reached_cap": 0
+        },
+        "qasper": {
+          "cases": 3,
+          "metrics": {
+            "exact_match": {
+              "sum": 0.0,
+              "count": 3,
+              "mean": 0.0
+            },
+            "answer_f1": {
+              "sum": 0.7532467532467533,
+              "count": 3,
+              "mean": 0.2510822510822511
+            },
+            "completed": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            }
+          },
+          "reached_cap": 2
+        },
+        "multifieldqa_en": {
+          "cases": 3,
+          "metrics": {
+            "exact_match": {
+              "sum": 0.0,
+              "count": 3,
+              "mean": 0.0
+            },
+            "answer_f1": {
+              "sum": 1.3904761904761904,
+              "count": 3,
+              "mean": 0.46349206349206346
+            },
+            "completed": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            }
+          },
+          "reached_cap": 2
+        },
+        "gsm8k": {
+          "cases": 12,
+          "metrics": {
+            "exact_match": {
+              "sum": 5.0,
+              "count": 12,
+              "mean": 0.4166666666666667
+            },
+            "completed": {
+              "sum": 8.0,
+              "count": 12,
+              "mean": 0.6666666666666666
+            },
+            "final_line_format": {
+              "sum": 8.0,
+              "count": 12,
+              "mean": 0.6666666666666666
+            }
+          },
+          "reached_cap": 0
+        },
+        "HumanEval": {
+          "cases": 12,
+          "metrics": {
+            "exact_match": {
+              "sum": 8.0,
+              "count": 12,
+              "mean": 0.6666666666666666
+            },
+            "completed": {
+              "sum": 12.0,
+              "count": 12,
+              "mean": 1.0
+            }
+          },
+          "reached_cap": 0
+        }
+      }
+    },
+    "batch-8": {
+      "eligible_development_validation": false,
+      "split_practical_pass": {
+        "analysis": false,
+        "development": false,
+        "validation": false
+      },
+      "split_strict_kl_nll_breaches": {
+        "analysis": [],
+        "development": [],
+        "validation": []
+      },
+      "split_practical_kl_nll_breaches": {
+        "analysis": [],
+        "development": [],
+        "validation": []
+      },
+      "split_lost_correct": {
+        "analysis": [
+          "gsm8k/test/1115"
+        ],
+        "development": [
+          "gsm8k/test/443",
+          "HumanEval/100"
+        ],
+        "validation": [
+          "gsm8k/test/746"
+        ]
+      },
+      "cases": 54,
+      "worst_kl": 0.0028811446391046047,
+      "worst_nll_delta": 0.033215995877981186,
+      "p95_nll_delta": 0.009744451660662885,
+      "max_first_token_kl": 0.0,
+      "changed_greedy": 16,
+      "domains": {
+        "coding": {
+          "cases": 3,
+          "metrics": {
+            "exact_match": {
+              "sum": 0.0,
+              "count": 3,
+              "mean": 0.0
+            },
+            "completed": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            }
+          },
+          "reached_cap": 0
+        },
+        "reasoning": {
+          "cases": 3,
+          "metrics": {
+            "exact_match": {
+              "sum": 0.0,
+              "count": 3,
+              "mean": 0.0
+            },
+            "completed": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            }
+          },
+          "reached_cap": 0
+        },
+        "constraints": {
+          "cases": 3,
+          "metrics": {
+            "exact_match": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            },
+            "completed": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            }
+          },
+          "reached_cap": 0
+        },
+        "retrieval": {
+          "cases": 3,
+          "metrics": {
+            "exact_match": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            },
+            "completed": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            }
+          },
+          "reached_cap": 0
+        },
+        "policy": {
+          "cases": 3,
+          "metrics": {
+            "exact_match": {
+              "sum": 0.0,
+              "count": 3,
+              "mean": 0.0
+            },
+            "completed": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            }
+          },
+          "reached_cap": 1
+        },
+        "summary": {
+          "cases": 3,
+          "metrics": {
+            "phrase_coverage": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            },
+            "completed": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            }
+          },
+          "reached_cap": 0
+        },
+        "long_form": {
+          "cases": 3,
+          "metrics": {
+            "phrase_coverage": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            },
+            "completed": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            }
+          },
+          "reached_cap": 0
+        },
+        "factual": {
+          "cases": 3,
+          "metrics": {
+            "exact_match": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            },
+            "completed": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            }
+          },
+          "reached_cap": 0
+        },
+        "qasper": {
+          "cases": 3,
+          "metrics": {
+            "exact_match": {
+              "sum": 0.0,
+              "count": 3,
+              "mean": 0.0
+            },
+            "answer_f1": {
+              "sum": 0.7532467532467533,
+              "count": 3,
+              "mean": 0.2510822510822511
+            },
+            "completed": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            }
+          },
+          "reached_cap": 2
+        },
+        "multifieldqa_en": {
+          "cases": 3,
+          "metrics": {
+            "exact_match": {
+              "sum": 0.0,
+              "count": 3,
+              "mean": 0.0
+            },
+            "answer_f1": {
+              "sum": 1.3904761904761904,
+              "count": 3,
+              "mean": 0.46349206349206346
+            },
+            "completed": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            }
+          },
+          "reached_cap": 2
+        },
+        "gsm8k": {
+          "cases": 12,
+          "metrics": {
+            "exact_match": {
+              "sum": 5.0,
+              "count": 12,
+              "mean": 0.4166666666666667
+            },
+            "completed": {
+              "sum": 8.0,
+              "count": 12,
+              "mean": 0.6666666666666666
+            },
+            "final_line_format": {
+              "sum": 8.0,
+              "count": 12,
+              "mean": 0.6666666666666666
+            }
+          },
+          "reached_cap": 0
+        },
+        "HumanEval": {
+          "cases": 12,
+          "metrics": {
+            "exact_match": {
+              "sum": 8.0,
+              "count": 12,
+              "mean": 0.6666666666666666
+            },
+            "completed": {
+              "sum": 12.0,
+              "count": 12,
+              "mean": 1.0
+            }
+          },
+          "reached_cap": 0
+        }
+      }
+    },
+    "compensated-8": {
+      "eligible_development_validation": false,
+      "split_practical_pass": {
+        "analysis": false,
+        "development": false,
+        "validation": false
+      },
+      "split_strict_kl_nll_breaches": {
+        "analysis": [],
+        "development": [],
+        "validation": []
+      },
+      "split_practical_kl_nll_breaches": {
+        "analysis": [],
+        "development": [],
+        "validation": []
+      },
+      "split_lost_correct": {
+        "analysis": [
+          "gsm8k/test/1115"
+        ],
+        "development": [
+          "HumanEval/100"
+        ],
+        "validation": [
+          "gsm8k/test/746"
+        ]
+      },
+      "cases": 54,
+      "worst_kl": 0.001178623060695827,
+      "worst_nll_delta": 0.013738144189119339,
+      "p95_nll_delta": 0.006950550153851509,
+      "max_first_token_kl": 0.0,
+      "changed_greedy": 16,
+      "domains": {
+        "coding": {
+          "cases": 3,
+          "metrics": {
+            "exact_match": {
+              "sum": 0.0,
+              "count": 3,
+              "mean": 0.0
+            },
+            "completed": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            }
+          },
+          "reached_cap": 0
+        },
+        "reasoning": {
+          "cases": 3,
+          "metrics": {
+            "exact_match": {
+              "sum": 0.0,
+              "count": 3,
+              "mean": 0.0
+            },
+            "completed": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            }
+          },
+          "reached_cap": 0
+        },
+        "constraints": {
+          "cases": 3,
+          "metrics": {
+            "exact_match": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            },
+            "completed": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            }
+          },
+          "reached_cap": 0
+        },
+        "retrieval": {
+          "cases": 3,
+          "metrics": {
+            "exact_match": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            },
+            "completed": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            }
+          },
+          "reached_cap": 0
+        },
+        "policy": {
+          "cases": 3,
+          "metrics": {
+            "exact_match": {
+              "sum": 0.0,
+              "count": 3,
+              "mean": 0.0
+            },
+            "completed": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            }
+          },
+          "reached_cap": 1
+        },
+        "summary": {
+          "cases": 3,
+          "metrics": {
+            "phrase_coverage": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            },
+            "completed": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            }
+          },
+          "reached_cap": 0
+        },
+        "long_form": {
+          "cases": 3,
+          "metrics": {
+            "phrase_coverage": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            },
+            "completed": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            }
+          },
+          "reached_cap": 0
+        },
+        "factual": {
+          "cases": 3,
+          "metrics": {
+            "exact_match": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            },
+            "completed": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            }
+          },
+          "reached_cap": 0
+        },
+        "qasper": {
+          "cases": 3,
+          "metrics": {
+            "exact_match": {
+              "sum": 0.0,
+              "count": 3,
+              "mean": 0.0
+            },
+            "answer_f1": {
+              "sum": 0.7532467532467533,
+              "count": 3,
+              "mean": 0.2510822510822511
+            },
+            "completed": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            }
+          },
+          "reached_cap": 2
+        },
+        "multifieldqa_en": {
+          "cases": 3,
+          "metrics": {
+            "exact_match": {
+              "sum": 0.0,
+              "count": 3,
+              "mean": 0.0
+            },
+            "answer_f1": {
+              "sum": 1.3904761904761904,
+              "count": 3,
+              "mean": 0.46349206349206346
+            },
+            "completed": {
+              "sum": 3.0,
+              "count": 3,
+              "mean": 1.0
+            }
+          },
+          "reached_cap": 2
+        },
+        "gsm8k": {
+          "cases": 12,
+          "metrics": {
+            "exact_match": {
+              "sum": 7.0,
+              "count": 12,
+              "mean": 0.5833333333333334
+            },
+            "completed": {
+              "sum": 9.0,
+              "count": 12,
+              "mean": 0.75
+            },
+            "final_line_format": {
+              "sum": 7.0,
+              "count": 12,
+              "mean": 0.5833333333333334
+            }
+          },
+          "reached_cap": 0
+        },
+        "HumanEval": {
+          "cases": 12,
+          "metrics": {
+            "exact_match": {
+              "sum": 9.0,
+              "count": 12,
+              "mean": 0.75
+            },
+            "completed": {
+              "sum": 12.0,
+              "count": 12,
+              "mean": 1.0
+            }
+          },
+          "reached_cap": 0
+        }
+      }
+    }
+  },
+  "native_domains": {
+    "coding": {
+      "cases": 3,
+      "metrics": {
+        "exact_match": {
+          "sum": 0.0,
+          "count": 3,
+          "mean": 0.0
+        },
+        "completed": {
+          "sum": 3.0,
+          "count": 3,
+          "mean": 1.0
+        }
+      },
+      "reached_cap": 0
+    },
+    "reasoning": {
+      "cases": 3,
+      "metrics": {
+        "exact_match": {
+          "sum": 0.0,
+          "count": 3,
+          "mean": 0.0
+        },
+        "completed": {
+          "sum": 3.0,
+          "count": 3,
+          "mean": 1.0
+        }
+      },
+      "reached_cap": 0
+    },
+    "constraints": {
+      "cases": 3,
+      "metrics": {
+        "exact_match": {
+          "sum": 3.0,
+          "count": 3,
+          "mean": 1.0
+        },
+        "completed": {
+          "sum": 3.0,
+          "count": 3,
+          "mean": 1.0
+        }
+      },
+      "reached_cap": 0
+    },
+    "retrieval": {
+      "cases": 3,
+      "metrics": {
+        "exact_match": {
+          "sum": 3.0,
+          "count": 3,
+          "mean": 1.0
+        },
+        "completed": {
+          "sum": 3.0,
+          "count": 3,
+          "mean": 1.0
+        }
+      },
+      "reached_cap": 0
+    },
+    "policy": {
+      "cases": 3,
+      "metrics": {
+        "exact_match": {
+          "sum": 0.0,
+          "count": 3,
+          "mean": 0.0
+        },
+        "completed": {
+          "sum": 3.0,
+          "count": 3,
+          "mean": 1.0
+        }
+      },
+      "reached_cap": 1
+    },
+    "summary": {
+      "cases": 3,
+      "metrics": {
+        "phrase_coverage": {
+          "sum": 3.0,
+          "count": 3,
+          "mean": 1.0
+        },
+        "completed": {
+          "sum": 3.0,
+          "count": 3,
+          "mean": 1.0
+        }
+      },
+      "reached_cap": 0
+    },
+    "long_form": {
+      "cases": 3,
+      "metrics": {
+        "phrase_coverage": {
+          "sum": 3.0,
+          "count": 3,
+          "mean": 1.0
+        },
+        "completed": {
+          "sum": 3.0,
+          "count": 3,
+          "mean": 1.0
+        }
+      },
+      "reached_cap": 0
+    },
+    "factual": {
+      "cases": 3,
+      "metrics": {
+        "exact_match": {
+          "sum": 3.0,
+          "count": 3,
+          "mean": 1.0
+        },
+        "completed": {
+          "sum": 3.0,
+          "count": 3,
+          "mean": 1.0
+        }
+      },
+      "reached_cap": 0
+    },
+    "qasper": {
+      "cases": 3,
+      "metrics": {
+        "exact_match": {
+          "sum": 0.0,
+          "count": 3,
+          "mean": 0.0
+        },
+        "answer_f1": {
+          "sum": 0.7532467532467533,
+          "count": 3,
+          "mean": 0.2510822510822511
+        },
+        "completed": {
+          "sum": 3.0,
+          "count": 3,
+          "mean": 1.0
+        }
+      },
+      "reached_cap": 2
+    },
+    "multifieldqa_en": {
+      "cases": 3,
+      "metrics": {
+        "exact_match": {
+          "sum": 0.0,
+          "count": 3,
+          "mean": 0.0
+        },
+        "answer_f1": {
+          "sum": 1.3904761904761904,
+          "count": 3,
+          "mean": 0.46349206349206346
+        },
+        "completed": {
+          "sum": 3.0,
+          "count": 3,
+          "mean": 1.0
+        }
+      },
+      "reached_cap": 2
+    },
+    "gsm8k": {
+      "cases": 12,
+      "metrics": {
+        "exact_match": {
+          "sum": 8.0,
+          "count": 12,
+          "mean": 0.6666666666666666
+        },
+        "completed": {
+          "sum": 11.0,
+          "count": 12,
+          "mean": 0.9166666666666666
+        },
+        "final_line_format": {
+          "sum": 9.0,
+          "count": 12,
+          "mean": 0.75
+        }
+      },
+      "reached_cap": 0
+    },
+    "HumanEval": {
+      "cases": 12,
+      "metrics": {
+        "exact_match": {
+          "sum": 9.0,
+          "count": 12,
+          "mean": 0.75
+        },
+        "completed": {
+          "sum": 12.0,
+          "count": 12,
+          "mean": 1.0
+        }
+      },
+      "reached_cap": 0
+    }
+  },
+  "selection_artifact_sha256": {
+    "experiments/sonion-phase10-quality/torch-analysis.json.gz": "701b4c6819e1ccb72b6c35df657f07f2dd592fe4b82c45f4f2ff5229c5f6f06f",
+    "experiments/sonion-phase10-quality/torch-development.json.gz": "54cb02211541ac8ae6d56363a090a515b215abdcab58c23c0714dd10b0e8bbb5",
+    "experiments/sonion-phase10-quality/torch-validation.json.gz": "a06611fd4b0c93a96c81da813489d9f3f58dad4d60cee9800a2d4dc3110353b6",
+    "experiments/sonion-phase10-quality/batch-1-analysis.json.gz": "978a2a8414147c8873a79f05f65df331c2d2ab0e19cc13636c0dacc530b0d0ab",
+    "experiments/sonion-phase10-quality/batch-1-development.json.gz": "8e8943f7d67740faf1c2557c07d7a0f6f22ef3efe7ff7785454fec2faf8f4f97",
+    "experiments/sonion-phase10-quality/batch-1-validation.json.gz": "d3db92c7dfa84d896021c5a44fde0364a307043bf8e74d7c82dada65109727df",
+    "experiments/sonion-phase10-quality/batch-2-analysis.json.gz": "2b86f19096960925e513fdc5c3a6c33a98ea522faab18c24c8682577294a5981",
+    "experiments/sonion-phase10-quality/batch-2-development.json.gz": "9aa6cb448669c3fbd328d2a983e850c9c14e0eb12166492a0e16f4522c479f35",
+    "experiments/sonion-phase10-quality/batch-2-validation.json.gz": "3d22dc44ee008b026ba25aa4c3a829e195074633735013d565c163dd5d3dd272",
+    "experiments/sonion-phase10-quality/batch-4-analysis.json.gz": "89b59dc4170ff29622fba3c7535d1c5943cb7283d95f3d7e4410bee4474b599b",
+    "experiments/sonion-phase10-quality/batch-4-development.json.gz": "f248f627bbd8422422d4f7779cf4d04a2dec790173b626099cd6fd7ae40d598b",
+    "experiments/sonion-phase10-quality/batch-4-validation.json.gz": "fab8ca21afa3f73671d3165fa260ce2db5f76e6d22eda086c9ccb8cc4ed56fe2",
+    "experiments/sonion-phase10-quality/batch-8-analysis.json.gz": "2e683d8f084af97a4c63b8e86a79f8f74945846d1b602dfcc7c752e339b58a42",
+    "experiments/sonion-phase10-quality/batch-8-development.json.gz": "983632313722826de8d92e772cf4ef275d7e361530df27f65eddfe4289fe6313",
+    "experiments/sonion-phase10-quality/batch-8-validation.json.gz": "a6f034e2fb8c4599ededb103bd87e7d8eaeb88b4a8d7b09d88e8fbf9a06c7076",
+    "experiments/sonion-phase10-quality/compensated-8-analysis.json.gz": "1cc81653a6b4afa986062d89e83b9705e661e7bc1175b6244f4c1ed3b3b23e6c",
+    "experiments/sonion-phase10-quality/compensated-8-development.json.gz": "b5db13d6572def9ff08e9f9457312494edf0054a99fd682cbf1d16e465bfcb3a",
+    "experiments/sonion-phase10-quality/compensated-8-validation.json.gz": "0c92e5dbaf984e3385e61cc7574ae7e38b08c98945d1b76f1c9746e1278b7318"
+  },
+  "sources": {
+    "rift/__init__.py": "703738429239f5944b4cb9d5a7c8d1979ec1bbcead94fc68315c3b1fb9738043",
+    "rift/__main__.py": "a2f7480f4c9567a29b7f1b33873030851bc354cf3adf5d1cfd9348ab47094917",
+    "rift/alignment.py": "48c8dba64d014df64f1e31aab58d2f418b28319e26790fe73e69a4d7c55a452c",
+    "rift/attention.py": "9bd3d1108b5d23a90be33596c932826050771e2af537de39d27275d55302f306",
+    "rift/benchmark.py": "078bd504c3fc1a96c406a6cd6b9ff567be7d1a44f43f6824635632e3edd1d3e2",
+    "rift/cache.py": "5b7bdb1634be465895d3c6dc0eaec8c39113ba377ff5268423478d0bc047d86d",
+    "rift/cross_layer.py": "45fb056b34e5cf8d93d4e866d7ad78a1bc638072d1134791485183f6c07adc88",
+    "rift/dense_ffn.py": "6bbf9532ca88681c3f7e4668fab4e39dbed1b83d5b4cc47eae1ed1179e97452a",
+    "rift/ffn_probe.py": "c74659d4a80890961897ddd42af74be709f20288960be5a850252d7663678c0a",
+    "rift/ffn_runtime.py": "6c7d4b5a457be9c2eece39c030442012cd7f3b3a1720cf691bfd1dde6a63a7aa",
+    "rift/ffn_salience.py": "f3d82d56213e87eec0a33571873839bd02bff0c65f83501c6075b84320b5129e",
+    "rift/ffn_stability.py": "2ae99f0c277fb9809588aa2fed2dcce3a1f618799b5824b21c8563cbf88cb966",
+    "rift/head_matching.py": "69a7933e7a8fdafc9bbb5143ca609e21ff7a0a4123bb4cdd8742a55b3db56778",
+    "rift/hybrid_ffn.py": "7deb6b170654fbdb56602500bc8a0263bd2291a7d7e20c9878fd24a222a43fb4",
+    "rift/kernels/__init__.py": "a40d48c74a84369212714ef6b842bee93662711735e85b6b1103ca8811e4bace",
+    "rift/kernels/block_routing.py": "9d361a2d14b614348537a4ab90e13fc2fc216d556cbb5308dd57038bbaf2246f",
+    "rift/kernels/decode_attention.py": "beb946f3ee09eed66383f8d91056c386ee70c69d86b6f45c89875797d752ad66",
+    "rift/kernels/dense_norm.py": "25af6e1e0d5e63209900f5b72a3d5278b7c4f660b62fea2b340e16c15b9604e8",
+    "rift/kernels/fused_reuse.py": "4c70764ecb10fcbdeb6ad23aef271b97568f671f1990a69ffab2e2fa7a042b0f",
+    "rift/kernels/low_precision.py": "a8343de2896494970b96d595a46fb874784a5d360f9e223f150d8c3f24b841ae",
+    "rift/kernels/probe.py": "b9c0f186a3f70605eff1143a9f8153e284e77444475539eb4342a124286f075b",
+    "rift/kernels/sparse_ffn.py": "fc68b46853c2751c2c14fb152793cffb95fde8fab1cbf7e70749252f69d2be51",
+    "rift/kernels/triton_routing.py": "b09b1fe0dd98e22e8e8e85ac7fdcc9b77723ed54ceeabc06dc4d2dbde73e0283",
+    "rift/kv_experiment.py": "3dddc666e265a73c7bba6ede48d0ba03e24317822f141182aa301b7bfe9ef701",
+    "rift/llama_native.py": "3d99aeee1f5752c0e6f7dc27eab7a95d182e08ac0e314f04f06c12ad837b358c",
+    "rift/mixed_precision.py": "234f62509070a8b8145ced15a74f644633d8d8f670ff072ffa39f526a3bb61c8",
+    "rift/phase10_companions.py": "9508dc266ac6f2b8adc24e9c4889e360c699c1ed928c285ec8be843a8456e9e5",
+    "rift/phase10_data.py": "9dd3223333a5f557b3ed946f61560f8c83ff4372190418135ab6be1f3e78957f",
+    "rift/phase10_diagnosis.py": "c778fc3c147df35b8473fe6167592a5c47feddaebaadfc945511a77de28b4dfe",
+    "rift/phase10_frontier.py": "0f5582ba135beea2c2027205d3db0aedc8f5714514c52b805fa92a8210f54bbb",
+    "rift/phase10_native_repeat.py": "32a99cb117102ef35d4a059b2635b4d88c97d39499dfe0bbb0a36014f2256521",
+    "rift/phase10_profile.py": "fa463e37bb4ac2863f92ef4f0289c4f8c0d1f6b87e509687eca069e34bd4e0d9",
+    "rift/phase10_quality.py": "6fa6620d28fb8da43289325dd07c2230be8bf6d5847f53773589326544384126",
+    "rift/phase2_experiment.py": "7518a1a0a116d9740fc6fb4bba476ecb89e899c1be11592314df5502dd613b6b",
+    "rift/phase2_workloads.py": "2c3f54246ea0735abb4f925cd821934dec0c8a010ca3a7baa0c035b94160070f",
+    "rift/phase3_cost.py": "ba8c3f0ca1fef3c8aece15a79fca5a6430b0811d0a7e924dfbd205a7ac04ff00",
+    "rift/phase3_experiment.py": "a9a31f7b603434b8a8b92e8d886eb0fb9c8822923700a5e0cfb13708cb0350ae",
+    "rift/phase3_qasper.py": "6a7490da9b3b443d9c38e78d08e5e072ebd2799aa1c49d6f06d15aaa34027fd9",
+    "rift/phase3_selection.py": "88a76037170d5baa2e8fdb4b5d4fff8e098f79ba875718cd9d9786f154eb5c5e",
+    "rift/phase3_workloads.py": "4959b5027af45ce1f0231cd42260967375011a367639655f0fc3b89b27d08f03",
+    "rift/phase4_experiment.py": "24928dab17a41dc62e98df62b88578b7b11ffb91bf88ef6918c4c4e8c2defe1d",
+    "rift/phase5_analysis.py": "5676c78c2f666f33cc05d785704cce6a2a1e24778dcd6eac4051551ed2fd908d",
+    "rift/phase5_experiment.py": "f6ef30570ff16e91ff8eac9dfd27a893dc2b5d94039274923b201ac35a40576e",
+    "rift/phase5_probe.py": "c54ea5cf497ea94fac02bc5a46180b53516576968925ae243bd37f9870924e92",
+    "rift/phase5_workloads.py": "d1250d708f72f9e69a3d7d3d8f7d7243559b36ba92de6fe124e38f8114012688",
+    "rift/phase6_audit.py": "beac84cba77ef87d3dfd2dc5b9ebf494e4b274b078230659d1f684e28a226758",
+    "rift/phase6_dense.py": "9b7f0cd2b6c4a5d398c2717e9dea83b49b361fa0651bc8bb43fbebe231459f17",
+    "rift/phase6_eval.py": "caf69ad00682f1e0e7391df0788e6d6d1957887b9fb06af5aa29fa77629772c8",
+    "rift/phase6_parity.py": "1aad3b4c5ef0d7a96d544b02d4ccfadcb0fc934db0f74b981bc80409a9b88a6a",
+    "rift/phase6_sensitivity.py": "516887536766544dd417192f1138d95190cf429fbe981dea06ec44926923b74a",
+    "rift/phase6_trace.py": "c39acf31463eaf924d9b588fb17b6fb79c85ab8fbfa327c1c4efae6d8047b9f8",
+    "rift/phase6_workloads.py": "f33a17883f9e7425d07cf69eea6cb983c13c802b3c3821d59dd06846c557227d",
+    "rift/phase7_decode.py": "4761d35f89156d836be3697af949ca9b197d26a227cac0423669148364151b93",
+    "rift/phase7_llama.py": "eaedb11c7f7875b003cc7347e1ba9879ea5c9eaad08f06df993deb54a2c1a4f7",
+    "rift/phase7_probe.py": "d00638d837f4f2e21370958f2b2066dd44ea4b86f0107a67ca6cd523a1ca3ed5",
+    "rift/phase7_quant.py": "1b5d18ba844cd571e02a529007682f4cf70944449853a2b6e4207078d99dc3a1",
+    "rift/phase7_serving.py": "bf5d8f168c80436bc3110486664741532a23fa1f964b3db906a964e4c16df273",
+    "rift/phase7_workloads.py": "086f64d71d596446f3a308f6de89b4c101854bb48948bc736ee92f3a7116cb34",
+    "rift/phase8_benchmark.py": "e05c644532562cd14c850463de02f7371580cbe6af3c6e613248348b5fc31af4",
+    "rift/phase8_data.py": "5e102ec074e1ad12d59bf3c1c1e86c5dba5ae634485ac9c16f4270e0c1d256c6",
+    "rift/phase8_eval_suite.py": "a65f48c9b69bc37ad76b1fafb2fc7aa7ab0a6a4da1a7f9922438ea8c8f857323",
+    "rift/phase8_freeze.py": "523087a5d24548a4e87e81b33db76572129d4c69592b97f6d6b0740c59965b7b",
+    "rift/phase8_frontier.py": "5bce4b1445d61ad6ee919a17bf8de9da475c90faed8bbc03304a889dffc8872b",
+    "rift/phase8_gemv.py": "637251de999a79bc02a929c61c343eb1ef002d951670c400a71d4e328555c224",
+    "rift/phase8_ggml_probe.py": "d7d57f9d38a7750b315edde357c4f2ab3e68f7aeb0cdd5bc3b46c8dd4b220be6",
+    "rift/phase8_graph.py": "845e3c4700f28525170bb1033a55fdf06515bd7391c0920e4d22b13535ae39c4",
+    "rift/phase8_matrix.py": "1fa72e3afb35a9f353804120cd1019a55cf827d8232e512316d274f96714dd02",
+    "rift/phase8_memory.py": "f0a2addf8d1657d3cee25f3a2ba335c432cb3829bb873c30e6669063ffc69cb7",
+    "rift/phase8_profile.py": "704218779a15e9191e3253d25cd3d013a41f534d38195b575a3eb0e49673ca6e",
+    "rift/phase8_quality.py": "b46aeb341e66bed7798794c15077b67e5ad8845cf3ca262807b8ccb727c5b119",
+    "rift/phase8_quantize.py": "b25b10aa01d8ecd0a468f11229c980c4559dadfb448c241c11ff3681e298fb05",
+    "rift/phase8_schedule.py": "ec2fc96a6320e14404d5f683908a3a2330fa2a105a17b1db826f61daaad6cbf0",
+    "rift/phase8_sensitivity.py": "ab2f97553b3258bdd0ee123932c4b5654c3a10f622511b4e8a2280383a363e12",
+    "rift/phase8_transport.py": "e4dddc9b73ecc6e819b03cad82db77c5c00821a6d7b75e04aaaca5977fe7fdf8",
+    "rift/phase9_batch_probe.py": "922e0cf79962f0ad5019d19e361d93a0d022e9274a65fe312d496a4b7bb244f5",
+    "rift/phase9_benchmark.py": "43a390f42c072dca26f44c161a136a425fd3b663661b8c402cb161d8c945a459",
+    "rift/phase9_cache_switch.py": "64220bb69f049e22330dddf6e637804625e7ded36bc2a727e174f3069f3ecf33",
+    "rift/phase9_code_grade.py": "87b4f705b43628f48ee2c30335675e3ba78ffec89b98db939ea2503be5069626",
+    "rift/phase9_data.py": "1e63800c032e4c4aa91f90665931b3393d063bfc148620c2d7feaf15c69390c2",
+    "rift/phase9_frontier.py": "9cdd896e034b0a9c1df9f58e9921cbe76b6f8590a1e08a18b2b055ee19b250ba",
+    "rift/phase9_parity.py": "317a6bcb95d8617be867f2240ef8af19fe5913efb9513bd86ca4d79fc9404753",
+    "rift/phase9_q8.py": "ce18607ac00be518a2d3c230c10946c10b542d7ea784fc3d6482699a16b151a7",
+    "rift/phase9_quality.py": "58e1737e63a338294e79ba96261dc8e87e111febfe679f30bb93052b09b4783e",
+    "rift/phase9_restore.py": "d56f9a49ed6477222588202eed9e5154a6867d7f1aadabc0c3948ac73982d006",
+    "rift/phase9_serving_smoke.py": "cca75feb91850694cde7d9f44ed5a9ec4e29fcc6ba9cb724443d1dd87cd657fe",
+    "rift/phase9_setup_probe.py": "b9823c296703f9a9fabf0941410657d183fa2413255f65a6a16615fa07cd35a5",
+    "rift/policy.py": "15de6bfc90cc1077cec72dbf22fe0956d53ba1b54abdc223f2bc6af5ff835a58",
+    "rift/reuse_calibration.py": "6a6e88de95b85b2862a8d1260367581e3c921ff5459981e1b8e14fa50b92348a",
+    "rift/reuse_correction.py": "1a9731812b6cc41a8baf3de641b65f40e88f84f4d1d97f371fac06600e8bd498",
+    "rift/reuse_experiment.py": "6c96e87efad416bb5e3575f98d929feca7c297866caa97758ec4354987462cd8",
+    "rift/reuse_inspect.py": "f061c6003022a3d24e4976f4105067277757d158e16626cae2a70ea1cbc30493",
+    "rift/reuse_selection.py": "68fde775c0bee8ae85801369af6f3f7603bffbd6b99ac226295c69b926c3d68a",
+    "rift/reuse_workloads.py": "99c4b75c1906a9e0bdc712e373c01ca3d6420ab61a4998287d52033c58736dcb",
+    "rift/runtime.py": "cc39a63a5cac24735ac6824d45d777cf7d95aaa5b87afc4dc14b4471ecb07a18",
+    "rift/selective_q.py": "f3e74966c9ca3c3a638594f6a99cb54d2d8155f99c2703628e4d5afe48d6c575",
+    "rift/server.py": "6f882888266085d45f3c1a9d251db5dd2832623af6770ecd1885221b6e166884",
+    "rift/serving/__init__.py": "d384cf63a8ebb0fc1cddf17c8aec788ff7bceadf01aefbd2a9e5357403301ed4",
+    "rift/serving/engine.py": "100c50964c3846e3adbc68144348f9a84cc52e6a8ef1cc458955c897b85da98b",
+    "rift/serving/server.py": "672e5fef06d7635deae65fffd37f4d3190fb1feffe93c9c80f62cd039a6cdfa9",
+    "rift/speculative.py": "89fd7d5d3d2b2aa479aa5457bec60427bcb1ee6d279f0eba3fb68716e00a4cf4",
+    "rift/structure.py": "956d74346bc2187199f06025aab68cb83e99513658363f414687a3ddfeded431",
+    "rift/transformers_runtime.py": "7b1934755317432c0eba455e3c1695fe2a9327969435415776eb4ffd305012ec"
+  },
+  "unrun_gated_work": [
+    "production shared scheduler",
+    "chunked/interleaved prefill optimization",
+    "multi-process competitive HTTP trials",
+    "serving-interface final quality comparison",
+    "paired serving speedup intervals",
+    "final held-out candidate evaluation"
+  ],
+  "performance_claim": "Internal profiling and prototype reproduction only; no quality-qualified serving speedup is claimed."
+}
