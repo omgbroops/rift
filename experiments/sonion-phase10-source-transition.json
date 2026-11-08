@@ -1,0 +1,26 @@
+{
+  "versions": {
+    "initial": {
+      "commit": "5405167",
+      "sha256": "86a79d0c763fa542d746170f986e93e8c82f4b793b89c6173395337cd86953d9"
+    },
+    "attention_mode": {
+      "commit": "3beac02",
+      "sha256": "98125c764a5195b89e253242e63bc51da71dd5deb939970430df772244fc136d"
+    },
+    "import_snapshot": {
+      "commit": "39d06de",
+      "sha256": "6fa6620d28fb8da43289325dd07c2230be8bf6d5847f53773589326544384126"
+    }
+  },
+  "identical_function_asts": [
+    "validate_jobs",
+    "forced_batch",
+    "generated_batch"
+  ],
+  "affected_exploratory_report": "experiments/sonion-phase10-quality/batch-4-analysis.json.gz",
+  "raw_report_sha256": "89b59dc4170ff29622fba3c7535d1c5943cb7283d95f3d7e4410bee4474b599b",
+  "observation": "The ordinary four-slot analysis process imported the initial evaluator before the explicit attention-mode edit, then recorded the newer on-disk source hash after GPU imports. Absence of the attention metadata identifies its imported implementation. The raw report is preserved unchanged.",
+  "ordinary_math": "Forced and generated operator functions are AST-identical across versions. The new attention selector defaults to ordinary, equivalent to the prior StaticDecoder defaultFalse. Caps, graders, weights and input manifests are unchanged.",
+  "fix": "Snapshot evaluator source before importing GPU dependencies; compare loaded snapshot at held-out authorization. Final frozen evaluations will use a committed isolated checkout. This exploratory report is not sufficient frozen-source evidence."
+}
