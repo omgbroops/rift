@@ -1,0 +1,397 @@
+{
+  "checked_at_utc": "2026-11-08T01:56:04.266290+00:00",
+  "base_commit": "f076eaf71c347d2d7924810a899907912f11d23f",
+  "decision_sha256": "bf94abe0d26963d9a2891de79884286367756f60eda7319ae1118e8076092864",
+  "manifest_sha256": "aa6f0c0672302e3e5a71bdc0fa4351627900d7ea12c49222a51b01beae4487ed",
+  "original_code_tests_artifacts_preserved": true,
+  "phase9_frozen_source_hashes_match": true,
+  "phase10_frozen_package_hashes_match": 102,
+  "checkout_export_matches_package_manifest_decision": true,
+  "heldout_cases_reserved": 192,
+  "heldout_model_evaluations": 0,
+  "quality": {
+    "batch-1": {
+      "analysis": {
+        "cases": 18,
+        "strict_kl_nll_breaches": 0,
+        "lost_correct": [
+          "gsm8k/test/1115"
+        ],
+        "practical_pass": false
+      },
+      "development": {
+        "cases": 18,
+        "strict_kl_nll_breaches": 0,
+        "lost_correct": [],
+        "practical_pass": true
+      },
+      "validation": {
+        "cases": 18,
+        "strict_kl_nll_breaches": 0,
+        "lost_correct": [
+          "gsm8k/test/746"
+        ],
+        "practical_pass": false
+      }
+    },
+    "batch-2": {
+      "analysis": {
+        "cases": 18,
+        "strict_kl_nll_breaches": 0,
+        "lost_correct": [
+          "gsm8k/test/1115"
+        ],
+        "practical_pass": false
+      },
+      "development": {
+        "cases": 18,
+        "strict_kl_nll_breaches": 0,
+        "lost_correct": [
+          "HumanEval/100"
+        ],
+        "practical_pass": false
+      },
+      "validation": {
+        "cases": 18,
+        "strict_kl_nll_breaches": 0,
+        "lost_correct": [
+          "gsm8k/test/746"
+        ],
+        "practical_pass": false
+      }
+    },
+    "batch-4": {
+      "analysis": {
+        "cases": 18,
+        "strict_kl_nll_breaches": 0,
+        "lost_correct": [
+          "gsm8k/test/1115"
+        ],
+        "practical_pass": false
+      },
+      "development": {
+        "cases": 18,
+        "strict_kl_nll_breaches": 0,
+        "lost_correct": [
+          "gsm8k/test/443",
+          "HumanEval/100"
+        ],
+        "practical_pass": false
+      },
+      "validation": {
+        "cases": 18,
+        "strict_kl_nll_breaches": 0,
+        "lost_correct": [
+          "gsm8k/test/746"
+        ],
+        "practical_pass": false
+      }
+    },
+    "batch-8": {
+      "analysis": {
+        "cases": 18,
+        "strict_kl_nll_breaches": 0,
+        "lost_correct": [
+          "gsm8k/test/1115"
+        ],
+        "practical_pass": false
+      },
+      "development": {
+        "cases": 18,
+        "strict_kl_nll_breaches": 0,
+        "lost_correct": [
+          "gsm8k/test/443",
+          "HumanEval/100"
+        ],
+        "practical_pass": false
+      },
+      "validation": {
+        "cases": 18,
+        "strict_kl_nll_breaches": 0,
+        "lost_correct": [
+          "gsm8k/test/746"
+        ],
+        "practical_pass": false
+      }
+    },
+    "compensated-8": {
+      "analysis": {
+        "cases": 18,
+        "strict_kl_nll_breaches": 0,
+        "lost_correct": [
+          "gsm8k/test/1115"
+        ],
+        "practical_pass": false
+      },
+      "development": {
+        "cases": 18,
+        "strict_kl_nll_breaches": 0,
+        "lost_correct": [
+          "HumanEval/100"
+        ],
+        "practical_pass": false
+      },
+      "validation": {
+        "cases": 18,
+        "strict_kl_nll_breaches": 0,
+        "lost_correct": [
+          "gsm8k/test/746"
+        ],
+        "practical_pass": false
+      }
+    }
+  },
+  "canonical_reference_headers": {
+    "analysis-000": {
+      "rows": 12,
+      "vocabulary": 151936
+    },
+    "analysis-001": {
+      "rows": 2,
+      "vocabulary": 151936
+    },
+    "analysis-002": {
+      "rows": 10,
+      "vocabulary": 151936
+    },
+    "analysis-003": {
+      "rows": 8,
+      "vocabulary": 151936
+    },
+    "analysis-004": {
+      "rows": 2,
+      "vocabulary": 151936
+    },
+    "analysis-005": {
+      "rows": 24,
+      "vocabulary": 151936
+    },
+    "analysis-006": {
+      "rows": 28,
+      "vocabulary": 151936
+    },
+    "analysis-007": {
+      "rows": 1,
+      "vocabulary": 151936
+    },
+    "analysis-008": {
+      "rows": 4,
+      "vocabulary": 151936
+    },
+    "analysis-009": {
+      "rows": 15,
+      "vocabulary": 151936
+    },
+    "analysis-010": {
+      "rows": 64,
+      "vocabulary": 151936
+    },
+    "analysis-011": {
+      "rows": 57,
+      "vocabulary": 151936
+    },
+    "analysis-012": {
+      "rows": 78,
+      "vocabulary": 151936
+    },
+    "analysis-013": {
+      "rows": 70,
+      "vocabulary": 151936
+    },
+    "analysis-014": {
+      "rows": 192,
+      "vocabulary": 151936
+    },
+    "analysis-015": {
+      "rows": 133,
+      "vocabulary": 151936
+    },
+    "analysis-016": {
+      "rows": 122,
+      "vocabulary": 151936
+    },
+    "analysis-017": {
+      "rows": 167,
+      "vocabulary": 151936
+    },
+    "development-000": {
+      "rows": 13,
+      "vocabulary": 151936
+    },
+    "development-001": {
+      "rows": 1,
+      "vocabulary": 151936
+    },
+    "development-002": {
+      "rows": 10,
+      "vocabulary": 151936
+    },
+    "development-003": {
+      "rows": 8,
+      "vocabulary": 151936
+    },
+    "development-004": {
+      "rows": 2,
+      "vocabulary": 151936
+    },
+    "development-005": {
+      "rows": 24,
+      "vocabulary": 151936
+    },
+    "development-006": {
+      "rows": 28,
+      "vocabulary": 151936
+    },
+    "development-007": {
+      "rows": 2,
+      "vocabulary": 151936
+    },
+    "development-008": {
+      "rows": 64,
+      "vocabulary": 151936
+    },
+    "development-009": {
+      "rows": 2,
+      "vocabulary": 151936
+    },
+    "development-010": {
+      "rows": 66,
+      "vocabulary": 151936
+    },
+    "development-011": {
+      "rows": 79,
+      "vocabulary": 151936
+    },
+    "development-012": {
+      "rows": 74,
+      "vocabulary": 151936
+    },
+    "development-013": {
+      "rows": 127,
+      "vocabulary": 151936
+    },
+    "development-014": {
+      "rows": 188,
+      "vocabulary": 151936
+    },
+    "development-015": {
+      "rows": 141,
+      "vocabulary": 151936
+    },
+    "development-016": {
+      "rows": 72,
+      "vocabulary": 151936
+    },
+    "development-017": {
+      "rows": 149,
+      "vocabulary": 151936
+    },
+    "validation-000": {
+      "rows": 13,
+      "vocabulary": 151936
+    },
+    "validation-001": {
+      "rows": 2,
+      "vocabulary": 151936
+    },
+    "validation-002": {
+      "rows": 10,
+      "vocabulary": 151936
+    },
+    "validation-003": {
+      "rows": 8,
+      "vocabulary": 151936
+    },
+    "validation-004": {
+      "rows": 2,
+      "vocabulary": 151936
+    },
+    "validation-005": {
+      "rows": 24,
+      "vocabulary": 151936
+    },
+    "validation-006": {
+      "rows": 28,
+      "vocabulary": 151936
+    },
+    "validation-007": {
+      "rows": 2,
+      "vocabulary": 151936
+    },
+    "validation-008": {
+      "rows": 56,
+      "vocabulary": 151936
+    },
+    "validation-009": {
+      "rows": 19,
+      "vocabulary": 151936
+    },
+    "validation-010": {
+      "rows": 102,
+      "vocabulary": 151936
+    },
+    "validation-011": {
+      "rows": 167,
+      "vocabulary": 151936
+    },
+    "validation-012": {
+      "rows": 46,
+      "vocabulary": 151936
+    },
+    "validation-013": {
+      "rows": 65,
+      "vocabulary": 151936
+    },
+    "validation-014": {
+      "rows": 128,
+      "vocabulary": 151936
+    },
+    "validation-015": {
+      "rows": 55,
+      "vocabulary": 151936
+    },
+    "validation-016": {
+      "rows": 192,
+      "vocabulary": 151936
+    },
+    "validation-017": {
+      "rows": 157,
+      "vocabulary": 151936
+    }
+  },
+  "companion_controls": {
+    "runs": 194,
+    "requests": 772,
+    "same_capacity_target_comparisons": 390,
+    "independent_repeat_target_comparisons": 195,
+    "all_exact": true
+  },
+  "profile": {
+    "trials": 120,
+    "counted_active_decode_tokens": 8000,
+    "all_work_accounting_checks_pass": true
+  },
+  "native_repeats": 4,
+  "original_weight_sha256": {
+    "model-00001-of-00002.safetensors": "67347b23fb4165b652eb6611f5e1f2a06dfcddba8e909df1b2b0b1857bee06c2",
+    "model-00002-of-00002.safetensors": "a40d941d0e7e0b966ad8b62bb6d6b7c88cce1299197b599d9d0a4ce59aabfc1d"
+  },
+  "tests": {
+    "passed": 161,
+    "subtests_passed": 78,
+    "log_sha256": "968952c20775f0c584b6fc9d9c48ecce028b9df8d7d1c31420059cb8386ad816"
+  },
+  "local_report_readme_links_checked": 51,
+  "all_pass": true,
+  "checkout_regenerated_splits": {
+    "analysis": 18,
+    "development": 18,
+    "validation": 18,
+    "heldout": 192
+  },
+  "checkout_regenerated_token_records": 256,
+  "legacy_python_crlf_attributes": 30,
+  "packaging_attributes_commit": "0092e73",
+  "temporary_research_tasks_remaining": 0,
+  "heldout_canonical_matrix_files": 0
+}
