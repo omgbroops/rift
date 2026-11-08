@@ -1,0 +1,8 @@
+{
+  "recorded_at_utc": "2026-11-08T00:49:19.950655+00:00",
+  "observed_last_boot_local": "2026-11-07T17:19:28-06:00",
+  "last_native_progress_local": "2026-11-07T17:19:08-06:00",
+  "observation": "Host reboot interrupted native validation. No previous experiment process remained. Completed analysis/development reports were retained; twelve unfinished validation NPY files and prior log were archived before rerunning validation. Reboot trigger is unknown.",
+  "recovery": "One-off current-user scheduled worker, automatic resume after logon while unfinished; removes its task on completion. Runs native validation then capacities1/2/4/8 sequentially. No held-out data evaluated.",
+  "manifest_sha256": "aa6f0c0672302e3e5a71bdc0fa4351627900d7ea12c49222a51b01beae4487ed"
+}
