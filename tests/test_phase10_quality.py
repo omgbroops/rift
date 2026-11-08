@@ -1,8 +1,41 @@
 import numpy as np
 import pytest
 import torch
+from types import SimpleNamespace
 
 from rift.phase10_quality import forced_batch, generated_batch
+
+
+def test_heldout_authorization_rejects_changed_source_manifest_or_capacity(tmp_path):
+    import json
+    from rift.phase10_quality import authorize
+    from rift.phase8_quantize import hash_file
+
+    manifest = tmp_path/"manifest.json"
+    source = tmp_path/"candidate.py"
+    reservation = tmp_path/"reservation.json"
+    manifest.write_text('{"heldout":["reserved"]}', encoding="utf-8")
+    source.write_text("original = True\n", encoding="utf-8")
+    policy = {"manifest_sha256": hash_file(manifest), "sources": {str(source): hash_file(source)},
+              "quality_arms": [{"backend": "batch", "batch": 8, "graph": True}]}
+    reservation.write_text(json.dumps(policy), encoding="utf-8")
+    args = SimpleNamespace(backend="batch", splits=["heldout"], reservation=reservation,
+                           manifest=manifest, batch=8, eager=False)
+    authorize(args)
+    args.batch = 4
+    with pytest.raises(ValueError, match="not reserved"):
+        authorize(args)
+    args.batch, args.eager = 8, True
+    with pytest.raises(ValueError, match="not reserved"):
+        authorize(args)
+    args.eager = False
+    source.write_text("changed = True\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="changed after freezing"):
+        authorize(args)
+    source.write_text("original = True\n", encoding="utf-8")
+    manifest.write_text('{"heldout":["replacement"]}', encoding="utf-8")
+    with pytest.raises(ValueError, match="different manifest"):
+        authorize(args)
 
 
 @pytest.fixture(scope="module")
