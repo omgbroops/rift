@@ -28,6 +28,8 @@ Phase VIII adds opt-in BF16 graph decoding and compares same-source GGUF presets
 
 Phase IX adds bounded BF16 serving with isolated CUDA graph workspaces, request cancellation, and loopback token streaming. The ordinary graph passes the practical gate on 120 newly reserved cases, but serving results do not establish a repeatable advantage over pinned llama.cpp. All five Q8_0 restoration schedules fail independent quality checks. Native BF16 remains the default and graph execution requires explicit selection. [Phase IX results, raw evidence, and reproduction](docs/phase9-results.md)
 
+Phase X qualifies shared BF16 batching across capacities and active populations. Internal decode scales strongly, but every tested mode loses designated correct answers on fresh pre-final cases despite passing KL/NLL limits. The phase stops before shared-service deployment and preserves its 192 reserved final cases unexecuted. Native repeats also expose answer variability in the original backend. [Phase X evidence and stop decision](docs/phase10-results.md)
+
 ## Run on Sonion
 
 Use a copy of the repository on Sonion with the installed Ollama model and Python 3.11 or newer.
